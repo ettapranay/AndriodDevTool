@@ -1,0 +1,51 @@
+export type Palette = {
+  background: string;
+  surface: string;
+  surfaceAlt: string;
+  border: string;
+  text: string;
+  textMuted: string;
+  primary: string;
+  onPrimary: string;
+  primaryContainer: string;
+  accent: string;
+  warning: string;
+  danger: string;
+  success: string;
+  isDark: boolean;
+};
+
+// Brand: deep teal + mint accent.
+export const lightPalette: Palette = {
+  background: '#F6F8FA',
+  surface: '#FFFFFF',
+  surfaceAlt: '#EAF1F4',
+  border: '#D9E2E7',
+  text: '#10222A',
+  textMuted: '#5A6E78',
+  primary: '#00677A',
+  onPrimary: '#FFFFFF',
+  primaryContainer: '#B4EBF8',
+  accent: '#006B58',
+  warning: '#7A5900',
+  danger: '#B3261E',
+  success: '#1B7F4B',
+  isDark: false,
+};
+
+export const darkPalette: Palette = {
+  background: '#0E1316',
+  surface: '#171E22',
+  surfaceAlt: '#20292E',
+  border: '#2C373D',
+  text: '#E6EEF1',
+  textMuted: '#9AAEB8',
+  primary: '#57D6F0',
+  onPrimary: '#002027',
+  primaryContainer: '#004E5C',
+  accent: '#4FE3C1',
+  warning: '#F5BF48',
+  danger: '#FFB4AB',
+  success: '#6FE3A0',
+  isDark: true,
+};

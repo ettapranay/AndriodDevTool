@@ -1,0 +1,20 @@
+import type { ToolId } from './ToolRunner';
+
+export const TOOLS: { id: ToolId; title: string; summary: string; uses: string }[] = [
+  { id: 'compass', title: 'Compass', summary: 'Find magnetic north', uses: 'Uses the magnetometer and accelerometer' },
+  { id: 'leveler', title: 'Leveler', summary: 'Check if a surface is flat or straight', uses: 'Uses the accelerometer' },
+  { id: 'cameraMeasure', title: 'Camera measure', summary: 'Estimate the size of an object', uses: 'Shows the camera picture; saves nothing' },
+  { id: 'slopeMeter', title: 'Slope and angle meter', summary: 'How steep is a ramp, roof or wall?', uses: 'Uses the accelerometer' },
+  { id: 'lightMeter', title: 'Light meter', summary: 'Measure how bright a place is, in lux', uses: 'Uses the light sensor' },
+  { id: 'soundMeter', title: 'Sound meter', summary: 'Measure how loud it is', uses: 'Uses the microphone; audio is never saved' },
+  { id: 'metalDetector', title: 'Metal detector', summary: 'Find iron or steel very close by', uses: 'Uses the magnetometer' },
+  { id: 'gForce', title: 'G-force meter', summary: 'See how hard the phone is pushed', uses: 'Uses the accelerometer' },
+  { id: 'pedometer', title: 'Pedometer', summary: 'Count your steps', uses: 'Uses the step counter chip' },
+  { id: 'rotationMeter', title: 'Rotation meter', summary: 'Count turns and measure spin speed', uses: 'Uses the gyroscope (not every phone has one)' },
+  { id: 'steadiness', title: 'Steadiness meter', summary: 'How steady is your hand?', uses: 'Uses the gyroscope (not every phone has one)' },
+  { id: 'barometer', title: 'Barometer', summary: 'Air pressure and its trend', uses: 'Uses the barometer (not every phone has one)' },
+  { id: 'altimeter', title: 'Altimeter', summary: 'Measure how much higher or lower you went', uses: 'Uses the barometer (not every phone has one)' },
+  { id: 'morse', title: 'Morse code', summary: 'Translate, play, send, learn and look up Morse', uses: 'Uses the speaker, flashlight and vibration motor, only when you play' },
+];
+
+export const isToolId = (id: string): id is ToolId => TOOLS.some(t => t.id === id);

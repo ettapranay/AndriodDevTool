@@ -1,0 +1,1287 @@
+# AndriodCheck: Code and Flow Explained Simply
+
+This guide explains the whole **AndriodCheck** app, like a story, for someone who is just starting to code.
+Everything here comes from the real project files. If something is not in the project, this guide says so instead of making it up.
+
+> **How to read this:** Start at Part 1 and go down. Each part builds on the one before it.
+> Words in `code font` are real names from the project, so you can search for them.
+
+---
+
+## Table of contents
+
+1. [What is this app?](#1-what-is-this-app)
+2. [The big picture (architecture)](#2-the-big-picture-architecture)
+3. [Folder structure](#3-folder-structure)
+4. [Things this app does NOT have (honest list)](#4-things-this-app-does-not-have-honest-list)
+5. [The three layers, in kid language](#5-the-three-layers-in-kid-language)
+6. [How the app starts (step by step)](#6-how-the-app-starts-step-by-step)
+7. [The "I don't know" safety box: `Readable`](#7-the-i-dont-know-safety-box-readable)
+8. [One full journey: reading the battery](#8-one-full-journey-reading-the-battery)
+9. [The native modules (the Kotlin helpers)](#9-the-native-modules-the-kotlin-helpers)
+10. [The pure-logic files (`src/core`)](#10-the-pure-logic-files-srccore)
+11. [Hooks: the app's "assistants"](#11-hooks-the-apps-assistants)
+12. [Screens and features](#12-screens-and-features)
+13. [Navigation and the left-side menu](#13-navigation-and-the-left-side-menu)
+14. [Live sensors: how streaming works](#14-live-sensors-how-streaming-works)
+15. [Hardware tests](#15-hardware-tests)
+16. [Tools (compass, leveler, camera ruler, and more)](#16-tools-compass-leveler-camera-ruler-and-more)
+17. [Saving data: the "database" of this app](#17-saving-data-the-database-of-this-app)
+18. [Permissions, privacy and dependencies](#18-permissions-privacy-and-dependencies)
+19. [How frontend, backend and database talk](#19-how-frontend-backend-and-database-talk)
+20. [Tests that check the code](#20-tests-that-check-the-code)
+21. [How the app is built and released](#21-how-the-app-is-built-and-released)
+22. [Glossary](#22-glossary)
+
+---
+
+## 1. What is this app?
+
+Imagine your phone is a little robot. **AndriodCheck is like a doctor for the robot.** It looks inside and shows you:
+
+- what the robot is made of (brain = CPU, memory = RAM, storage, screen, cameras),
+- how it feels right now (battery, temperature, network, sensors),
+- whether its body parts work (17 hardware tests),
+- and it gives you handy tools (compass, level, camera ruler, light meter, and more).
+
+**The most important rule of the project:** *real data only.* The app never makes up numbers. If the phone will not tell it something, the screen says "Unavailable" and explains why.
+
+Facts about the project (from `package.json`, `android/app/build.gradle` and the manifest):
+
+| Thing | Value |
+|---|---|
+| App name | AndriodCheck (the spelling is on purpose) |
+| Package id | `com.pranay.androidcheck` |
+| Framework | React Native 0.89.1 (the "CLI" way, **not** Expo) |
+| Languages | TypeScript (screens and logic) and Kotlin (talks to Android) |
+| Phones supported | Android 8.0 and up (`minSdk 26`), 64-bit ARM only |
+| Internet | The release app does not ask for the INTERNET permission |
+
+---
+
+## 2. The big picture (architecture)
+
+The app has two worlds that talk to each other:
+
+- **The JavaScript/TypeScript world**: draws the screens, does the maths, remembers the settings.
+- **The Kotlin (native Android) world**: the only part allowed to ask Android real questions ("what's the battery level?").
+
+A **TurboModule** is the bridge between the two worlds, like a telephone line.
+
+```mermaid
+flowchart TB
+    subgraph JS["JavaScript / TypeScript world (src/)"]
+        direction TB
+        SCR["Screens<br/>(what you see)"]
+        HOOK["Hooks<br/>(ask again and again)"]
+        CORE["core/ files<br/>(pure maths, no Android)"]
+        STORE["Stores (zustand)<br/>(remember things)"]
+        WRAP["native/ wrappers<br/>(typed phone calls)"]
+        SCR --> HOOK
+        HOOK --> WRAP
+        HOOK --> CORE
+        SCR --> CORE
+        SCR --> STORE
+        STORE --> WRAP
+    end
+    subgraph NAT["Kotlin world (android/app/src/main/java/...)"]
+        direction TB
+        MOD["Modules<br/>(BatteryInfoModule, SensorInfoModule, ...)"]
+    end
+    subgraph AND["Android operating system"]
+        API["BatteryManager, SensorManager,<br/>Camera2, ConnectivityManager, /proc files ..."]
+    end
+    WRAP -- "TurboModule bridge" --> MOD
+    MOD --> API
+    API -- "real values" --> MOD
+    MOD -- "answer (or null)" --> WRAP
+```
+
+**Why split it this way?**
+- Only Kotlin can call Android's official hardware APIs.
+- The maths and decisions live in plain TypeScript functions in `src/core`. Because they do not touch Android, they are **easy to test**.
+- The screens only show things. They do not do heavy thinking.
+
+---
+
+## 3. Folder structure
+
+Only the important parts are shown. This is the real layout.
+
+```text
+AndriodCheckRN/
+├── index.js                  # The very first file that runs. Registers the app.
+├── App.tsx                   # The root component: theme + navigation.
+├── package.json              # The shopping list of libraries + the codegen setup.
+├── jest.config.js            # How tests are run.
+├── __tests__/                # 16 test files (198 tests).
+│
+├── src/
+│   ├── native/               # The "telephone": TypeScript side of every Kotlin module.
+│   │   ├── Native<Name>.ts   #   - the spec (what functions exist). Codegen reads these.
+│   │   └── <name>.ts         #   - friendly wrapper with typed results.
+│   │
+│   ├── core/                 # Pure logic. No Android, no screens. Fully unit tested.
+│   │   ├── readable.ts       #   - the "value OR reason" box.
+│   │   ├── battery.ts, cpu.ts, memory.ts, network.ts, display.ts, camera.ts
+│   │   ├── sensors.ts, hwtests.ts, tools.ts
+│   │   ├── settings.ts, format.ts, guide.ts
+│   │
+│   ├── hooks/                # React hooks that fetch data on a timer / stream.
+│   ├── store/                # zustand stores: settingsStore, testStore, menuStore, morseStore.
+│   ├── navigation/           # RootNavigator (6 tabs), SensorsStack, navigationRef.
+│   ├── components/           # Reusable pieces: Screen, InfoCard, SideMenu, charts ...
+│   ├── theme/                # Colours, sizes, light/dark ThemeProvider.
+│   └── screens/
+│       ├── DashboardScreen.tsx, HardwareScreen.tsx, SensorsScreen.tsx,
+│       │   SensorDetailScreen.tsx, TestsScreen.tsx, ToolsScreen.tsx, SettingsScreen.tsx
+│       ├── hardware/         # CpuTab, BatteryTab, MemoryTab, NetworkTab, DisplayTab, CameraTab
+│       ├── tests/            # TestRunner + the 17 test screens
+│       ├── tools/            # ToolRunner + the 14 tools (morse/ holds the Morse code module)
+│       └── settings/         # AboutScreen (kid guide), PrivacyScreen
+│
+└── android/app/src/main/java/com/pranay/androidcheck/
+    ├── MainApplication.kt    # Registers all our Kotlin modules.
+    ├── MainActivity.kt       # The Android "window" that holds the app.
+    ├── hardwareinfo/ cpuinfo/ batteryinfo/ memoryinfo/ sensorinfo/
+    ├── networkinfo/ displayinfo/ camerainfo/ hwtest/ appstorage/
+    ├── morseplayer/          # Morse sound / vibration / torch playback.
+    └── camerapreview/        # A native camera preview view (Camera2).
+```
+
+Each Kotlin folder has the same pair of files:
+- `XxxModule.kt`: does the real work.
+- `XxxPackage.kt`: a small "registration form" that tells React Native the module exists.
+
+---
+
+## 4. Things this app does NOT have (honest list)
+
+You asked for controllers, services, repositories, stored procedures, SQL tables and API integrations. This project is an **on-device app with no server**, so some of those things **do not exist here**. Here is the truth:
+
+| You might expect | What this project really has |
+|---|---|
+| Backend server | **None.** There is no server code. |
+| REST / web APIs | **None.** The app makes **no network requests**. The release build does not even have the INTERNET permission. |
+| SQL database, tables, relationships | **None.** There is no SQLite or SQL. Data is saved in a tiny key-value store (see [Part 17](#17-saving-data-the-database-of-this-app)). |
+| Stored procedures | **None.** |
+| "Controllers", "Services", "Repositories" as classes | Not used by these names. The nearest matches are explained in the table below. |
+| User accounts / login | **None.** |
+
+**Nearest equivalents** (so you can connect what you know to what is here):
+
+| Classic idea | What plays that role here |
+|---|---|
+| Controller (receives a request) | A Kotlin `...Module` class. It receives a call from JavaScript. |
+| Service (business rules) | The files in `src/core/` (pure functions). |
+| Repository (loads/saves data) | `appStorage` + the zustand stores (`settingsStore`, `testStore`). |
+| Database | Android `SharedPreferences` file `andriodcheck_store`. |
+| Frontend | The React Native screens and components. |
+| API call | A call across the TurboModule bridge, for example `getBatteryInfo()`. |
+
+---
+
+## 5. The three layers, in kid language
+
+Think of a restaurant:
+
+| Restaurant | App | Example |
+|---|---|---|
+| The **waiter** talks to the kitchen | `src/native/*.ts` | `getBatteryInfo()` |
+| The **kitchen** (only place with the real ingredients) | Kotlin modules | `BatteryInfoModule.kt` asks Android |
+| The **recipe book** (rules, maths) | `src/core/*.ts` | `normalizeCurrent()` |
+| The **table** you sit at (what you see) | Screens | `BatteryTab.tsx` |
+| The **notepad** that remembers your order | Stores | `settingsStore.ts` |
+
+---
+
+## 6. How the app starts (step by step)
+
+```mermaid
+sequenceDiagram
+    participant A as Android
+    participant MA as MainApplication.kt
+    participant RN as React Native
+    participant IDX as index.js
+    participant APP as App.tsx
+    participant NAV as RootNavigator
+    A->>MA: onCreate()
+    MA->>MA: Add our 11 Kotlin packages to the list
+    MA->>RN: loadReactNative()
+    RN->>IDX: Run the JavaScript bundle
+    IDX->>APP: AppRegistry.registerComponent(name, App)
+    APP->>APP: SafeAreaProvider, ThemeProvider
+    APP->>NAV: Draw 6 tabs + the side menu
+    NAV-->>A: Dashboard appears
+```
+
+### Step 1: Kotlin registers its helpers
+
+`MainApplication.kt` (real code):
+
+```kotlin
+PackageList(this).packages.apply {
+  // Our own native modules (not autolinked because they live inside the app).
+  add(com.pranay.androidcheck.hardwareinfo.HardwareInfoPackage())
+  add(com.pranay.androidcheck.cpuinfo.CpuInfoPackage())
+  add(com.pranay.androidcheck.batteryinfo.BatteryInfoPackage())
+  ...
+}
+```
+
+**What it does:** it takes React Native's normal list of helpers and **adds ours**.
+**Why:** if a module is not added here, JavaScript cannot find it and would crash when calling it.
+
+### Step 2: `index.js` registers the app
+
+```js
+AppRegistry.registerComponent(appName, () => App);
+```
+
+This says "when Android opens the window, show the `App` component."
+
+### Step 3: `App.tsx` wraps everything
+
+```tsx
+export default function App() {
+  return (
+    <SafeAreaProvider>      {/* keeps content away from notches */}
+      <ThemeProvider>       {/* light / dark colours */}
+        <Shell />           {/* status bar + navigation */}
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+```
+
+`ThemeProvider` reads the user's saved theme choice (light, dark or system) from `settingsStore` and the phone's own setting (`useColorScheme`), then hands the right colours to every screen via `useTheme()`.
+
+### Step 4: `RootNavigator.tsx` makes the tabs
+
+Six bottom tabs: **Dashboard, Hardware, Sensors, Tests, Tools, Settings**. It also draws the `SideMenu` (the left-hand drawer).
+
+---
+
+## 7. The "I don't know" safety box: `Readable`
+
+File: `src/core/readable.ts`
+
+**The problem:** many phones refuse to tell some facts. A lazy app would show `0` or a made-up number. This app must never do that.
+
+**The solution:** every maybe-missing value is put in a box that is either:
+- ✅ `{ available: true, value: ... }` a real reading, or
+- ❌ `{ available: false, reason: ... }` with a **reason**.
+
+Real code:
+
+```ts
+export type Readable<T> =
+  | { available: true; value: T }
+  | { available: false; reason: UnavailableReason };
+
+export const fromNullable = <T,>(
+  value: T | null | undefined,
+  reasonIfNull: UnavailableReason = 'notReported',
+): Readable<T> => (value == null ? unavailable<T>(reasonIfNull) : available(value));
+```
+
+The reasons are real sentences shown to the user:
+
+| Reason code | Message shown |
+|---|---|
+| `restrictedByAndroid` | Android does not allow apps to read this value on this version. |
+| `notSupportedByHardware` | This device's hardware does not provide this value. |
+| `blockedByManufacturer` | The device manufacturer does not expose this value. |
+| `permissionRequired` | A permission is required to read this value. |
+| `requiresNewerAndroid` | This value needs a newer Android version. |
+| `needsMoreData` | Not enough data yet. |
+| `notReported` | The device did not report a usable value. |
+
+**Example in plain words:** Kotlin sends `cycleCount: null`. The screen calls `fromNullable(...)`, gets "unavailable, notReported", and shows *"Charge cycles: Unavailable. The device did not report a usable value."* You can see exactly this on the Battery tab.
+
+---
+
+## 8. One full journey: reading the battery
+
+This one example shows how **every** hardware reading works. All other readings follow the same recipe.
+
+```mermaid
+sequenceDiagram
+    participant UI as BatteryTab.tsx
+    participant H as useBatteryMonitor
+    participant W as native/batteryInfo.ts
+    participant S as NativeBatteryInfo.ts (spec)
+    participant K as BatteryInfoModule.kt
+    participant OS as Android BatteryManager
+    participant C as core/battery.ts
+
+    UI->>H: useBatteryMonitor(2000, focused)
+    H->>W: getBatteryInfo()
+    W->>S: NativeBatteryInfo.getBatteryInfo()
+    S->>K: (TurboModule bridge) getBatteryInfo(promise)
+    K->>OS: registerReceiver(ACTION_BATTERY_CHANGED), getLongProperty(...)
+    OS-->>K: level, status, voltage, raw current ...
+    K-->>H: promise.resolve(map). Unknown values are null
+    H->>C: normalizeCurrent(raw, status)
+    C-->>H: signed milliamps (or null)
+    H-->>UI: { info, currentMa, currentHistory }
+    UI->>UI: Draw cards and the live chart
+    Note over H: repeats every 2 seconds while the screen is open
+```
+
+### 8.1 The "menu" of the Kotlin helper: the spec
+
+`src/native/NativeBatteryInfo.ts`
+
+```ts
+export interface Spec extends TurboModule {
+  getBatteryInfo(): Promise<Object>;
+}
+export default TurboModuleRegistry.getEnforcing<Spec>('BatteryInfo');
+```
+
+**What it does:** lists the functions JavaScript is allowed to call. React Native's **codegen** reads this file when the app is built (set in `package.json` → `codegenConfig`) and **automatically writes** a Kotlin base class called `NativeBatteryInfoSpec`. That is why Kotlin and TypeScript always agree.
+
+### 8.2 The friendly wrapper
+
+`src/native/batteryInfo.ts` describes the answer's shape:
+
+```ts
+export type BatteryInfo = {
+  percent: number | null;
+  status: ChargeStatus;
+  health: AndroidHealth;
+  voltageMv: number | null;
+  temperatureC: number | null;
+  currentNowRaw: number | null;   // unit and sign differ between brands!
+  ...
+};
+export const getBatteryInfo = () => NativeBatteryInfo.getBatteryInfo() as Promise<BatteryInfo>;
+```
+
+`number | null` means "a number, or nothing". `null` is how the app says "the phone did not tell me."
+
+### 8.3 The Kotlin worker
+
+`BatteryInfoModule.kt` (shortened, real code):
+
+```kotlin
+class BatteryInfoModule(private val reactContext: ReactApplicationContext) :
+    NativeBatteryInfoSpec(reactContext) {
+
+    override fun getName(): String = NAME
+
+    override fun getBatteryInfo(promise: Promise) {
+        try {
+            val bm = reactContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            val intent = reactContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val out = Arguments.createMap()
+
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (level >= 0 && scale > 0) out.putInt("percent", level * 100 / scale)
+            else out.putNull("percent")
+            ...
+            promise.resolve(out)
+        } catch (e: Exception) {
+            promise.reject("E_BATTERY", e.message, e)
+        }
+    }
+}
+```
+
+**Line by line for a beginner:**
+- `getSystemService(BATTERY_SERVICE)`: asks Android for its battery expert.
+- `registerReceiver(null, ...ACTION_BATTERY_CHANGED)`: Android keeps the *latest* battery announcement. Passing `null` as the receiver just **reads the last one** without subscribing, so it needs no permission.
+- `level * 100 / scale`: Android gives "level 87 out of scale 100"; this turns it into a percent.
+- `putNull("percent")`: if the value is missing, send `null`, never `0`.
+- `promise.resolve(out)`: send the answer back to JavaScript. `promise.reject` sends an error instead.
+
+A small helper keeps one broken value from breaking everything:
+
+```kotlin
+/** Runs one optional read; a blocked or failing value becomes null instead of failing everything. */
+private inline fun <T> safe(block: () -> T): T? = try { block() } catch (e: Exception) { null }
+```
+
+### 8.4 The registration form
+
+`BatteryInfoPackage.kt` says "I own a module named `BatteryInfo`, and it is a TurboModule":
+
+```kotlin
+override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
+    if (name == BatteryInfoModule.NAME) BatteryInfoModule(reactContext) else null
+```
+
+### 8.5 The "recipe book" fixes messy values
+
+Different phone brands report battery current in different units and with different signs. `src/core/battery.ts` cleans that up:
+
+```ts
+export function normalizeCurrent(raw: number | null, status: ChargeStatus): number | null {
+  if (raw == null || !Number.isFinite(raw)) return null;
+  if (raw === 0) return status === 'charging' || status === 'discharging' ? null : 0;
+  let mA = Math.abs(raw) < 10_000 ? raw : raw / 1000;   // microamps or milliamps?
+  if (status === 'charging' && mA < 0) mA = -mA;          // fix inverted sign
+  if (status === 'discharging' && mA > 0) mA = -mA;
+  return Math.round(mA);
+}
+```
+
+**In kid words:**
+1. No number? Say "unknown" (`null`).
+2. A `0` while charging means the gauge did not measure it, so say "unknown", not "zero".
+3. A tiny number (under 10,000) must already be milliamps; a big one is microamps, so divide by 1000.
+4. If Android says "charging" the current must be flowing **in**, so make it positive.
+
+The screen then labels it *"approx."* because this is a best guess, and the app says so honestly.
+
+Other helpers in that file:
+
+| Function | Purpose |
+|---|---|
+| `estimateFullCapacityMah` | Estimates full battery size = charge counter ÷ level. Needs at least 15% battery. |
+| `capacityHealthPercent` | Only works if **you** typed your battery's design capacity in Settings. The app never guesses it. |
+| `sanitizeCycleCount` | Ignores impossible cycle counts (a test phone once reported 109124). |
+| `powerWatts` | volts × amps. |
+
+### 8.6 The assistant that asks again and again
+
+`src/hooks/useBatteryMonitor.ts`. A **hook** is a reusable helper for screens.
+
+```ts
+const start = () => {
+  if (timer) return;
+  tick();                                  // read once right now
+  timer = setInterval(tick, intervalMs);   // then again every 2 seconds
+};
+const stop = () => { if (timer) clearInterval(timer); timer = null; };
+
+if (AppState.currentState === 'active') start();
+const sub = AppState.addEventListener('change', s => (s === 'active' ? start() : stop()));
+return () => { cancelled = true; stop(); sub.remove(); };   // cleanup
+```
+
+**Why this design:**
+- It only runs while the app is **in front** (`AppState === 'active'`) and the tab is **focused** (the `enabled` flag). A hidden screen does not waste battery.
+- The `return () => ...` cleanup runs when you leave the screen, so no timer is left running.
+- The history keeps only the last 60 readings (`.slice(-HISTORY)`) so memory does not grow forever.
+
+---
+
+## 9. The native modules (the Kotlin helpers)
+
+There are **11 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
+
+| Module name | Kotlin folder | JS functions | Android things it asks | What you see in the app |
+|---|---|---|---|---|
+| `HardwareInfo` | `hardwareinfo/` | `getStaticInfo`, `getLiveStatus` | `Build.*`, `ActivityManager`, `StatFs`, `SystemClock` | Dashboard (model, Android version, uptime...) |
+| `CpuInfo` | `cpuinfo/` | `getStaticInfo`, `getSample` | `/proc/cpuinfo`, `/proc/stat`, `/sys/devices/system/cpu`, `/sys/class/thermal` | CPU tab |
+| `BatteryInfo` | `batteryinfo/` | `getBatteryInfo` | `BatteryManager`, battery broadcast | Battery tab |
+| `MemoryInfo` | `memoryinfo/` | `getMemoryInfo` | `/proc/meminfo`, `ActivityManager`, `StatFs`, `Environment` | Memory tab |
+| `SensorInfo` | `sensorinfo/` | `getSensors`, `startSensor`, `stopSensor`, `stopAll` | `SensorManager` | Sensors tab, tests, tools |
+| `NetworkInfo` | `networkinfo/` | `getNetworkInfo`, `getWifiIdentity` | `ConnectivityManager`, `WifiManager`, `TelephonyManager` | Network tab |
+| `DisplayInfo` | `displayinfo/` | `getDisplayInfo` | `DisplayManager`, `Settings.System` (brightness, timeout) | Display tab |
+| `CameraInfo` | `camerainfo/` | `getCameras` | `CameraManager` (Camera2 characteristics only) | Camera tab |
+| `HardwareTest` | `hwtest/` | `getCapabilities`, `setTorch`, `vibrate`, `cancelVibration`, `playTone`, `playEarpieceTone`, `stopTone`, `startMic`, `stopMic` | `CameraManager.setTorchMode`, `Vibrator`, `AudioTrack`, `AudioRecord` | Output/mic tests |
+| `MorsePlayer` | `morseplayer/` | `play`, `stop`, `keyDown`, `keyUp`, `copyText`, `pasteText` | `AudioTrack`, `Vibrator`, `CameraManager.setTorchMode`, `ClipboardManager` | Morse code tool (see 16.1) |
+| `AppStorage` | `appstorage/` | `getItem`, `setItem`, `removeItem`, `getAppInfo` | `SharedPreferences`, `PackageManager` | Saving settings and results; the Settings page |
+| `AndriodCameraPreview` (a **view**) | `camerapreview/` | a React component with `active` and `onStatus` | `Camera2`, `TextureView` | Camera measure tool |
+
+### Special things worth knowing
+
+**Sensors and the app lifecycle.** `SensorInfoModule` implements `LifecycleEventListener`. When the app goes to the background, **all sensor listeners are unregistered** (`onHostPause`), and the ones that were running are restarted on `onHostResume`. So no sensor drains the battery in the background.
+
+**Step sensors need permission.** The module checks first:
+
+```kotlin
+private fun requiredPermission(sensor: Sensor): String? = when (sensor.type) {
+    Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Manifest.permission.ACTIVITY_RECOGNITION else null
+    else -> null
+}
+```
+
+If the permission is missing, `startSensor` answers `status: "permissionRequired"` rather than failing.
+
+**Gyroscope turn-counting.** For the gyroscope only, the module adds up the spin speed over time (using the hardware timestamps) and sends the total with each event as `integral`. The Rotation meter uses it. *Honest note:* this code compiles and is tested in maths, but it has **never run on a real gyroscope**, because the test phone (Xiaomi Redmi A5 / POCO C71) has none.
+
+**Wi-Fi name is protected.** `NetworkInfoModule.getWifiIdentity` returns the Wi-Fi name (SSID) and router id (BSSID) **only if** the user allowed the Location permission. Without it, the answer is `status: "permissionRequired"`. The Wi-Fi link speed etc. work without it. The app never reads phone numbers or SIM ids and never looks up your public IP.
+
+**The microphone.** `HardwareTestModule.startMic` reads audio with `AudioRecord`, turns each chunk into one number (the loudness, as `rms`) and sends that. The sound is **never saved or sent anywhere**.
+
+```kotlin
+m.putDouble("rms", sqrt(sum / n) / 32768.0)
+reactContext.emitDeviceEvent(MIC_EVENT, m)
+```
+
+**Storage module.** `AppStorageModule` writes to a private file and the file is not backed up (`allowBackup` is `false` in the manifest). Its methods are synchronous (`getItem` returns the value immediately) so saved settings can be applied before the first screen is drawn.
+
+---
+
+## 10. The pure-logic files (`src/core`)
+
+These files contain **only functions**: numbers in, numbers out. They never call Android and never draw anything. That makes them reliable and easy to test.
+
+| File | What it is for | Examples of functions |
+|---|---|---|
+| `readable.ts` | The "value or reason" box | `available`, `unavailable`, `fromNullable`, `mapReadable` |
+| `battery.ts` | Battery maths and labels | `normalizeCurrent`, `estimateFullCapacityMah`, `powerWatts`, `healthLabel` |
+| `cpu.ts` | CPU maths | `computeCoreLoads`, `averageLoad`, `buildClusters` (groups cores like "big" and "little"), `khzToMhz` |
+| `memory.ts` | RAM and storage breakdown | `buildRamBreakdown`, `buildSwap`, `buildStorage` |
+| `network.ts` | Network labels and Wi-Fi maths | `wifiBand`, `wifiChannel`, `signalPercent`, `signalBars`, `prefixToMask`, `connectionLabel` |
+| `display.ts` | Display maths | `aspectRatio`, `diagonalInches`, `refreshRates`, `hdrTypeLabel` |
+| `camera.ts` | Camera facts | `megapixels`, `equivalentFocalLength`, `hasOis`, `capabilityLabels` |
+| `sensors.ts` | Sensor names, units, grouping | `sensorTitle`, `sensorUnit`, `groupSensors`, `missingKeySensors`, `formatSensorValue` |
+| `hwtests.ts` | The 17 tests and their pass rules | `TESTS`, `proximityPassed`, `accelPassed`, `multiTouchPassed`, `sanitizeResults`, `summarize` |
+| `tools.ts` | Maths for the 13 sensor tools | `headingFromSensors`, `tiltFromAccel`, `realLength`, `gForce`, `pressureTrend` ... |
+| `settings.ts` | Defaults and cleaning of saved settings | `DEFAULT_SETTINGS`, `sanitizeSettings`, `formatTemperature` |
+| `format.ts` | Pretty text | `formatBytes` (GB or GiB), `formatDuration`, `percent` |
+| `morse.ts` | The one Morse table, text⇄Morse, timing, hand-key rules, search | `MORSE_TABLE`, `encodeText`, `decodeMorse`, `toTimeline`, `unitMsFromWpm`, `classifyPress` |
+| `qcodes.ts` | The Q-code list and its search | `Q_CODES`, `searchQCodes` |
+| `morseLearn.ts` | Learn levels, quiz questions, answer checking, saved preferences | `LEARN_LEVELS`, `makeQuestion`, `checkAnswer`, `sanitizePrefs` |
+| `guide.ts` | The text of the kid-friendly guide | `GUIDE` |
+
+### Example: turning a sensor reading into a compass direction
+
+`headingFromSensors` in `tools.ts` (shortened):
+
+```ts
+export function headingFromSensors(accel: number[], mag: number[]): number | null {
+  ...
+  // East = H x A   (cross product of magnetic field and gravity)
+  let ex = hy * az - hz * ay;
+  ...
+  const deg = Math.atan2(ey, ny) * DEG;
+  return (deg + 360) % 360;      // 0 = north, 90 = east
+}
+```
+
+**In kid words:** gravity tells the phone which way is *down*; the magnetometer tells it where the magnetic field points. With those two arrows, the maths can find north even if the phone is tilted. It returns `null` if the readings cannot give a direction (for example in free fall).
+
+### Example: how the level (leveler) measures tilt
+
+```ts
+export function tiltFromAccel(accel: number[], mode: LevelMode): Tilt | null {
+  ...
+  if (mode === 'flat') {
+    const x = Math.atan2(ax, Math.hypot(ay, az)) * DEG;
+    const y = Math.atan2(ay, Math.hypot(ax, az)) * DEG;
+    return { x, y, total: Math.hypot(x, y) };
+  }
+  ...
+}
+```
+
+Gravity pulls straight down. If the phone is flat, gravity points only through the screen. If one side is higher, a little of gravity leaks into the x or y direction, and `atan2` turns that leak into degrees.
+
+### Example: sound level in decibels
+
+```ts
+export const DBFS_FLOOR = -90;
+export function dbfs(rms: number): number {
+  if (!Number.isFinite(rms) || rms <= 0) return DBFS_FLOOR;
+  return Math.max(DBFS_FLOOR, Math.min(0, 20 * Math.log10(rms)));
+}
+```
+
+**Important honesty:** this is **dBFS** (relative to the loudest the microphone can record), **not** a calibrated "dB SPL" like a real sound meter. The app says so on the Sound meter screen.
+
+---
+
+## 11. Hooks: the app's "assistants"
+
+A hook is a small helper a screen "hires" to fetch data and keep it fresh.
+
+| Hook | Job |
+|---|---|
+| `useDeviceInfo` (`useStaticInfo`, `useLiveStatus`) | Dashboard facts: read once, and live ones repeatedly. |
+| `useCpuMonitor` | CPU static info + repeated load samples. |
+| `useBatteryMonitor` | Battery every N ms ([Part 8](#8-one-full-journey-reading-the-battery)). |
+| `useMemoryMonitor` | RAM and storage every N ms. |
+| `useNetworkMonitor` | Connection state every N ms. |
+| `useSensorList` | Reads the sensor list once. |
+| `useSensorStream` | Streams **one** sensor live ([Part 14](#14-live-sensors-how-streaming-works)). |
+| `useTestSensor` | Finds the first sensor of a given type and streams it (for tests). |
+| `useCompass` | Mixes accelerometer + magnetometer into a steady heading. |
+| `useMicLevel` | Streams microphone loudness. Audio stays in memory only. |
+| `useBackCamera` | Back camera's description (focal length, sensor size) for the camera ruler. |
+| `useCapabilities` | Which test hardware exists (flash, vibrator, earpiece...). |
+| `useBytesFormatter` | Formats bytes following the GB/GiB setting. |
+| `useLoaded` | Generic "load this when active, and refresh every N ms". |
+| `useResettable`, `useWaitingHint` | Small helpers for tests/tools (a resettable tracker, and a "no reading yet" hint after a few seconds). |
+
+**The golden rule used by every monitor hook:** poll **only** when `enabled` (the screen is focused) **and** the app is in the foreground. Screens get this from `useIsFocused()`:
+
+```ts
+const focused = useIsFocused();                       // only poll while the Dashboard tab is visible
+const { status } = useLiveStatus(refreshMs, focused);
+```
+
+`refreshMs` comes from the user's Settings (how often live screens refresh).
+
+---
+
+## 12. Screens and features
+
+```mermaid
+flowchart LR
+    ROOT["Bottom tabs"] --> D["Dashboard"]
+    ROOT --> H["Hardware"]
+    ROOT --> S["Sensors (stack)"]
+    ROOT --> T["Tests"]
+    ROOT --> TL["Tools"]
+    ROOT --> ST["Settings"]
+    H --> H1["CPU"] & H2["Battery"] & H3["Memory"] & H4["Network"] & H5["Display"] & H6["Camera"]
+    S --> S1["Sensor list"] --> S2["Sensor detail"]
+    T --> T1["17 tests (full-screen)"]
+    TL --> TL1["14 tools (full-screen)"]
+    ST --> ST1["About guide"] & ST2["Privacy"]
+```
+
+| Screen | File | What it shows |
+|---|---|---|
+| **Dashboard** | `DashboardScreen.tsx` | A quick summary: device name, Android version, RAM ring gauge, storage, battery, CPU load. |
+| **Hardware → CPU** | `hardware/CpuTab.tsx` | Cores, clusters, live frequency/load per core, temperatures from thermal zones. |
+| **Hardware → Battery** | `hardware/BatteryTab.tsx` | Percent, status, temperature, voltage, approx. current chart, health reported by Android, estimated capacity. |
+| **Hardware → Memory** | `hardware/MemoryTab.tsx` | RAM breakdown, swap, internal storage, extra volumes. |
+| **Hardware → Network** | `hardware/NetworkTab.tsx` | Connection type, Wi-Fi band/channel/speed, signal bars, link addresses; Wi-Fi name only with permission. |
+| **Hardware → Display** | `hardware/DisplayTab.tsx` | Resolution, density, refresh rate(s), HDR types, brightness, screen timeout. |
+| **Hardware → Camera** | `hardware/CameraTab.tsx` | Each camera's facing, megapixels, focal length, capabilities (autofocus, OIS...). |
+| **Sensors** | `SensorsScreen.tsx`, `SensorDetailScreen.tsx` | Every sensor on the phone grouped by category; tap one for live values and chart. Missing key sensors are listed honestly. |
+| **Tests** | `TestsScreen.tsx` + `tests/*` | 17 hardware tests, with the last result saved. |
+| **Tools** | `ToolsScreen.tsx` + `tools/*` | 13 measuring tools plus the Morse code tool. |
+| **Settings** | `SettingsScreen.tsx` | Theme, units (GB/GiB), refresh rate, temperature unit (°C/°F), battery design capacity, reset, About, Privacy. |
+
+### Reusable building blocks (`src/components`)
+
+`Screen` (page frame with title and hamburger button), `InfoCard`, `MetricRow`, `LiveChart`, `RingGauge`, `StackedBar`, `SignalBars`, `Chip`, `Segmented`, `SubTabs`, `Button`, `Icon`, `SideMenu`, `ComingSoonCard`.
+
+Using shared pieces means every screen looks consistent, and a fix in one place fixes it everywhere.
+
+### Theme
+
+`src/theme/` holds `colors.ts` (light + dark palettes) and `tokens.ts` (spacing, radius, typography). `ThemeProvider` chooses the palette from the saved theme mode.
+
+---
+
+## 13. Navigation and the left-side menu
+
+### 13.1 Bottom tabs
+
+In `RootNavigator.tsx`:
+
+```tsx
+const Tab = createBottomTabNavigator<RootTabParamList>();
+...
+<Tab.Screen name="Dashboard" component={DashboardScreen} />
+<Tab.Screen name="Hardware"  component={HardwareScreen} />
+<Tab.Screen name="Sensors"   component={SensorsStack} />
+...
+```
+
+The **Sensors** tab is a small stack (`SensorsStack.tsx`): `SensorList` → `SensorDetail` (carries a `sensorId`).
+
+### 13.2 The left-side menu
+
+The user taps the three-line button (top-left of the main screens) and a panel slides in from the left. Groups start **collapsed**, and only one is open at a time.
+
+There is no drawer library. It uses React Native's `Modal` + `Animated` (a drawer library would need extra packages).
+
+**The clever part:** how does tapping "Tools → Compass" make the Tools tab open the Compass? With a **menu intent**: a little note left in a shared store.
+
+`src/store/menuStore.ts` (real code):
+
+```ts
+export type MenuIntent = { kind: 'hardware' | 'test' | 'tool' | 'settings'; id: string; nonce: number };
+
+export const useMenuStore = create<MenuState>(set => ({
+  open: false,
+  intent: null,
+  setOpen: open => set({ open }),
+  go: (kind, id) => set({ intent: { kind, id, nonce: ++nonce } }),
+  clearIntent: () => set({ intent: null }),
+}));
+```
+
+`SideMenu.tsx` → `choose()`:
+
+```ts
+const choose = (tab, intent?) => {
+  setOpen(false);                       // close the drawer
+  if (intent) go(intent.kind, intent.id);  // leave a note: "open tool 'compass'"
+  if (navigationRef.isReady()) navigationRef.navigate(tab);  // switch tab
+};
+```
+
+The target screen reads the note and clears it. From `ToolsScreen.tsx`:
+
+```ts
+const intent = useMenuStore(s => s.intent);
+useEffect(() => {
+  if (intent?.kind === 'tool') {
+    if (isToolId(intent.id)) setOpen(intent.id);   // open that tool
+    clearIntent();                                 // note consumed
+  }
+}, [intent, clearIntent]);
+```
+
+```mermaid
+sequenceDiagram
+    participant U as You
+    participant SM as SideMenu
+    participant MS as menuStore
+    participant NAV as navigationRef
+    participant TS as ToolsScreen
+    U->>SM: Tap "Tools" then "Compass"
+    SM->>MS: setOpen(false)
+    SM->>MS: go('tool', 'compass')  (intent saved)
+    SM->>NAV: navigate('Tools')
+    NAV->>TS: Tools tab becomes visible
+    TS->>MS: reads intent
+    TS->>TS: isToolId('compass')? yes, so open the Compass tool
+    TS->>MS: clearIntent()
+```
+
+**Why validate with `isToolId`?** Never trust an id blindly; an unknown id is ignored instead of crashing.
+
+`HardwareScreen`, `TestsScreen` and `SettingsScreen` do the same thing with their own `kind`. The menu itself is **not saved** (UI-only state).
+
+`navigationRef.ts` is a global handle so code outside a screen (like the menu) can switch tabs.
+
+---
+
+## 14. Live sensors: how streaming works
+
+Some data is a **stream** (many values per second), not a single answer. The accelerometer is an example.
+
+```mermaid
+sequenceDiagram
+    participant S as Screen
+    participant H as useSensorStream
+    participant W as native/sensorInfo.ts
+    participant K as SensorInfoModule.kt
+    participant OS as SensorManager
+    S->>H: useSensorStream(sensorId, enabled)
+    H->>W: onSensorEvent(callback)  (listen)
+    H->>W: startSensor(sensorId, 100ms)
+    W->>K: startSensor
+    K->>K: permission needed? (step sensors)
+    K->>OS: registerListener(...)
+    loop every reading
+        OS-->>K: SensorEvent
+        K-->>W: emit event {sensorId, values, ...}
+        W-->>H: callback(event)
+        H-->>S: latest, history, rateHz
+    end
+    S->>H: screen closes / loses focus
+    H->>W: stopSensor(sensorId)
+    W->>K: stopSensor
+    K->>OS: unregisterListener
+```
+
+Key design points in `useSensorStream.ts`:
+
+```ts
+const HISTORY = 80;       // keep only the last 80 values for charts
+
+const sub = onSensorEvent(e => {
+  if (e.sensorId !== sensorId || cancelled) return;   // only my sensor
+  counter.current += 1;
+  setLatest(e);
+  setHistory(prev => e.values.map((v, i) => [...(prev[i] ?? []), v].slice(-HISTORY)));
+});
+```
+
+- `rateHz` is **measured** (events counted per second), not guessed.
+- On cleanup it **always stops** the native listener.
+- The `status` can be: `idle`, `starting`, `running`, `permissionRequired`, `permissionDenied`, `notStreamable`, `failed`. Each has its own screen message, so the user always knows what happened.
+- **One-shot sensors** (that fire once, like significant motion) report `notStreamable` because no live stream exists for them.
+
+---
+
+## 15. Hardware tests
+
+There are **17 tests**, defined in `src/core/hwtests.ts`:
+
+`touch, colour, deadPixel, speaker, earpiece, vibration, flashlight, proximity, accelerometer, gyroscope, microphone, multiTouch, lightSensor, compass, barometer, stepCounter, charging`.
+
+### The honesty rule for tests
+
+There are four possible outcomes:
+
+| Outcome | Meaning |
+|---|---|
+| `passed` | The **app measured it** from real readings (touch coverage, sensor values, mic level). |
+| `confirmed` | **You** saw/heard/felt it. The app cannot measure that itself. |
+| `failed` | Measurement or your answer says it does not work. |
+| `unsupported` | This phone has no such hardware. |
+
+Each test has a `method`: `'measured'` can earn **Passed**; `'confirm'` can only earn **Confirmed by you**. This is why the app never claims the speaker "passed". It can play a tone, but only you can hear it.
+
+### Example: proximity test logic
+
+```ts
+export function updateProximity(s: ProximityState, distanceCm: number, maxRangeCm: number): ProximityState {
+  const near = isNear(distanceCm, maxRangeCm);
+  if ((near && s.sawNear) || (!near && s.sawFar)) return s;
+  return { sawNear: s.sawNear || near, sawFar: s.sawFar || !near };
+}
+export const proximityPassed = (s: ProximityState) => s.sawNear && s.sawFar;
+```
+
+**Kid words:** the test passes only after the sensor has seen **both** "something near" and "nothing near". Covering it once is not enough.
+
+Each measured test follows the same pattern: a small state object + an `update...()` function that folds in each reading + a `...Passed()` function that decides.
+
+### Test flow
+
+```mermaid
+flowchart TD
+    A["TestsScreen: list of 17 tests<br/>+ saved results"] -->|tap a test| B["TestRunner opens full-screen Modal"]
+    B --> C["Right test component runs<br/>(InputTests / OutputTests / ScreenTests / MoreTests)"]
+    C --> D{"Measured or confirm?"}
+    D -->|measured| E["Hooks stream real readings<br/>update...() functions fold them in"]
+    D -->|confirm| F["App plays/shows something<br/>user answers Yes / No"]
+    E --> G{"...Passed() true?"}
+    G -->|yes| H["setResult(id, 'passed')"]
+    G -->|no| I["Keep waiting / user can mark failed"]
+    F --> J["setResult(id, 'confirmed' or 'failed')"]
+    H --> K["testStore saves to AppStorage"]
+    J --> K
+    K --> A
+```
+
+`TestRunner.tsx` maps each `TestId` to its component:
+
+```ts
+const COMPONENTS: Record<TestId, React.ComponentType<{ onClose: () => void }>> = {
+  touch: TouchTest,
+  colour: ColourTest,
+  ...
+  charging: ChargingTest,
+};
+```
+
+Because the type is `Record<TestId, ...>`, TypeScript will **refuse to compile** if someone adds a new test id and forgets its component.
+
+### Where each group of tests lives
+
+| File | Tests |
+|---|---|
+| `tests/ScreenTests.tsx` | Touch, Colour, Dead pixel |
+| `tests/OutputTests.tsx` | Speaker, Earpiece, Vibration, Flashlight |
+| `tests/InputTests.tsx` | Proximity, Accelerometer, Gyroscope, Microphone |
+| `tests/MoreTests.tsx` | Multi-touch, Light sensor, Compass, Barometer, Step counter, Charging |
+| `tests/TestFrame.tsx` | Shared layout and the pass/fail buttons |
+
+If a phone lacks the hardware (for example no barometer), the test shows an "unsupported" screen instead of pretending.
+
+---
+
+## 16. Tools (compass, leveler, camera ruler, and more)
+
+14 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
+
+| Tool | Uses | Notes |
+|---|---|---|
+| Compass | accelerometer + magnetometer | Magnetic north (not true north), shows field strength and Android's accuracy report |
+| Leveler | accelerometer | Flat or upright mode. "Set zero" waits 2 seconds so your finger press does not tilt it |
+| Camera measure | back camera + camera facts | Shows live preview; you drag two markers. Uses the camera's focal length and sensor size with a distance you type, or a floor-distance method |
+| Slope / angle meter | accelerometer | Angle, percent grade |
+| Light meter | light sensor | Many cheap phones have a tiny-range sensor; the tool warns about that |
+| Sound meter | microphone | dBFS, not calibrated dB |
+| Metal detector | magnetometer | Compares to a 25-sample baseline and detects a jump of 5 µT or more |
+| G-force meter | accelerometer | Reads close to 1 g at rest; often a few percent off |
+| Pedometer | step counter | Needs the Activity Recognition permission |
+| Rotation meter | gyroscope | Shows "no gyroscope" if absent |
+| Steadiness meter | gyroscope | Shows "no gyroscope" if absent |
+| Barometer | pressure sensor | Pressure + trend; "no barometer" if absent |
+| Altimeter | pressure sensor | Relative height and floors; you can enter sea-level pressure |
+| Morse code | speaker, flashlight, vibration motor (only while you play) | Translate, play, send by hand, learn, look up codes. See 16.1 |
+
+### Camera measure: the maths in one function
+
+`src/core/tools.ts` (the idea): the size of something in the photo grows with the **real distance**. With the camera's focal length `f` (mm), the sensor size and the typed distance, the real length is found with similar triangles:
+
+```
+real length = (pixels measured ÷ pixels across the sensor) × sensor size × distance ÷ focal length
+```
+
+The real code does it in two small steps:
+
+```ts
+// 1. Focal length measured in preview pixels
+focalPx = (focalLengthMm * previewWidthPx) / sensorShortSideMm;
+
+// 2. Real length of what lies between your two markers
+realLength = (pixelLength * distance) / focalPx;
+```
+
+`focalLengthPx` and `realLength` in `tools.ts` are exactly these. It assumes the object faces the camera squarely. The result is only as good as the distance you give it, and the app says it is an estimate. (On the test phone, markers set for 100 cm gave 38.9 cm for a 157 dp gap. That matched a hand calculation, but it has **not** been checked against a real object.)
+
+**Camera permission and privacy:** the native preview view `CameraPreviewView.kt` opens the camera **only while the tool is open**, and releases it when you leave. It **does not save, record or send** anything. Status goes back to JS as an `onStatus` event: `started`, `permissionRequired` or `failed`.
+
+### 16.1 The Morse code tool
+
+Morse code writes letters as short signals (**dot**) and long signals (**dash**). This tool lives in `src/screens/tools/morse/` and is opened from Tools → *Morse code* (or from the side menu). It has four sub-tabs.
+
+| Sub-tab | File | What it does |
+|---|---|---|
+| **Translate** | `TranslatePanel.tsx` | Text → Morse and Morse → Text as you type. Paste, Clear, Sample, Swap direction, Copy, Share. A "Play it" card plays the result. |
+| **Send** | `SendPanel.tsx` | A big press-and-hold key. The phone makes a tone (or torch, or buzz) while you hold, and decodes your timing into letters. |
+| **Learn** | `LearnPanel.tsx` | 7 levels, Normal / Silent / Listening modes, a direction, answers by typing, choosing or keying with buttons. A session is 10 questions; finished sessions are saved to History. |
+| **Codes** | `ReferencePanel.tsx` | The Morse table and Q-codes, each with a Play button, and a search box (you can search `-.-` or `K` or "frequency"). |
+
+`MorseTool.tsx` is the frame that holds the four tabs. `MorseControls.tsx` has the shared pieces (output chips, speed and pitch steppers, the Play / Pause / Stop bar).
+
+#### How the files fit together
+
+```mermaid
+flowchart LR
+    UI["Panels (Translate, Send, Learn, Codes)"] --> HOOK["useMorsePlayer hook"]
+    UI --> CORE["core/morse.ts<br/>core/qcodes.ts<br/>core/morseLearn.ts"]
+    HOOK --> STORE["morseStore<br/>(speed, pitch, outputs, learn settings, history)"]
+    HOOK --> WRAP["native/morsePlayer.ts<br/>(never throws)"]
+    WRAP --> SPEC["NativeMorsePlayer.ts<br/>(codegen spec)"]
+    SPEC --> KT["MorsePlayerModule.kt"]
+    KT --> SND["AudioTrack (sound)"]
+    KT --> VIB["Vibrator (waveform)"]
+    KT --> TOR["Torch thread"]
+    STORE --> PREF["appStorage<br/>key andriodcheck-morse"]
+```
+
+#### One table, no copies
+
+`core/morse.ts` has a single `MORSE_TABLE`: A–Z, 0–9 and 19 punctuation marks (`. , : ? ' - / ( ) " = + @ ; ! & _ $`). Encoding, decoding, the Codes list and the Learn quiz all read this one table. No letter is typed twice anywhere.
+
+```ts
+encodeText('SOS')   // { morse: '... --- ...', skipped: [], empty: false }
+decodeMorse('... --- ...')   // { text: 'SOS', invalid: [], empty: false }
+```
+
+Rules the code follows:
+- Upper and lower case are the same. Letters are separated by one space; words by ` / `.
+- A character with no Morse code (for example `~` or an emoji) is **skipped and listed** to the user. If nothing can be converted it says so.
+- When decoding, a word break is `/`, `|`, a new line, or 3 or more spaces. Look-alike symbols (`· • ∙ – — −`) are accepted as dot or dash. A group that is not a real code becomes `?` and is listed as invalid.
+
+#### Timing (the international rule)
+
+| Part | Length in "units" |
+|---|---|
+| dot | 1 |
+| dash | 3 |
+| gap between dots/dashes inside a letter | 1 |
+| gap between letters | 3 |
+| gap between words | 7 |
+
+One unit lasts `1200 ÷ wpm` milliseconds (the PARIS standard). At the default 15 wpm that is **80 ms**. Speed can be 5–40 wpm. `toTimeline` turns the Morse text into a list of on/off lengths, and `timelineToMs` multiplies it by the unit. SOS at 15 wpm becomes:
+
+```
+[80, 80, 80, 80, 80, 240, 240, 80, 240, 80, 240, 240, 80, 80, 80, 80, 80]
+ on  off on  off on  gap   dash gap dash gap dash gap  dot ...
+```
+
+(Even positions are "on", odd positions are "off". A test checks exactly this list.) The longest message that can be played is 5 minutes (300,000 ms).
+
+#### Playing: why there is a Kotlin module
+
+JavaScript timers are not exact enough for Morse, so JS sends **one list of lengths** to Kotlin, and Kotlin does the timing:
+
+```mermaid
+sequenceDiagram
+    participant U as You
+    participant P as Translate panel
+    participant H as useMorsePlayer
+    participant N as MorsePlayerModule.kt
+    U->>P: types SOS, presses Play
+    P->>H: play("... --- ...")
+    H->>N: play(segmentsMs, pitchHz, sound, vibrate, flash)
+    N->>N: builds one audio buffer and one vibration waveform, starts a torch thread
+    N-->>H: event "segment" (index) as each piece starts
+    N-->>H: event "done" at the end
+    H-->>P: status idle, progress bar moves
+```
+
+- **Sound:** one pre-rendered mono `AudioTrack` (22,050 Hz) with a 5 ms fade at each edge so there are no clicks.
+- **Vibration:** one `VibrationEffect.createWaveform` with the same lengths.
+- **Torch:** a thread that switches the torch at absolute times from `SystemClock.elapsedRealtime`, so small delays do not add up.
+- **Pause** stops the output and remembers the position; **Resume** restarts from the next tone (`resumeIndex`). Changing the speed or pitch while playing carries on from the current symbol at the new speed.
+- Playback is stopped when the app goes to the background (`onHostPause`) and when you leave the screen.
+- If a phone cannot do an output (for example no flashlight), the tool says so ("This phone has no flashlight") and plays the rest. At least one output always stays on.
+
+The hand key uses `keyDown` (loops a pure tone, vibrates, torch on) and `keyUp`. The press length is measured in JS with `Date.now()`: shorter than 2 units is a dot, longer is a dash; a gap of 3 units ends the letter and a gap of 5 or more units adds a word space.
+
+#### What is saved
+
+`morseStore.ts` is a fourth zustand store (key `andriodcheck-morse`): speed, pitch, which outputs are on, the Learn settings and up to 50 finished Learn sessions (`{ at, level, mode, direction, answer, correct, total }`). Loaded data is cleaned by `sanitizePrefs`, like the other stores. It is the third entry in the same SharedPreferences file (see Part 17).
+
+#### Honest notes
+- The **Q-code list is a curated subset of 33 codes**. QRA and QRG–QRS wording follows the reference screenshot; the others were written from general amateur-radio knowledge. It is not the full ITU list.
+- Sound, torch and vibration were confirmed by ear and eye on one phone (Redmi A5 / POCO C71). The torch and speaker can differ by a few hundredths of a second.
+- No new permission is needed. Clipboard text is only read when you press **Paste**. Nothing is sent anywhere.
+
+### How a tool is picked by the menu or by the list
+
+`ToolRunner.tsx` receives a `ToolId` and renders one of the tools inside `ToolFrame` (common title/back button). `isToolId()` guards against unknown ids.
+
+---
+
+## 17. Saving data: the "database" of this app
+
+### 17.1 What is stored
+
+There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **three** key-value entries:
+
+| "Table" (storage key) | Saved by | What it holds |
+|---|---|---|
+| `andriodcheck-settings` | `settingsStore.ts` | `themeMode`, `designCapacityMah`, `unitSystem`, `refreshMs`, `temperatureUnit` |
+| `andriodcheck-tests` | `testStore.ts` | `results`: for each test id → `{ outcome, detail, at }` |
+| `andriodcheck-morse` | `morseStore.ts` | `wpm`, `toneHz`, `sound`, `vibrate`, `flash`, `learn` settings, `history` (max 50 sessions) |
+
+Each is stored as one JSON text. There are no relations, joins or foreign keys, because there is nothing to join.
+
+```mermaid
+erDiagram
+    SHARED_PREFERENCES_FILE ||--|| SETTINGS_ENTRY : "key andriodcheck-settings"
+    SHARED_PREFERENCES_FILE ||--|| TESTS_ENTRY : "key andriodcheck-tests"
+    SHARED_PREFERENCES_FILE ||--|| MORSE_ENTRY : "key andriodcheck-morse"
+    SETTINGS_ENTRY {
+        string themeMode
+        number designCapacityMah
+        string unitSystem
+        number refreshMs
+        string temperatureUnit
+    }
+    TESTS_ENTRY {
+        object results
+    }
+    MORSE_ENTRY {
+        number wpm
+        number toneHz
+        boolean sound
+        boolean vibrate
+        boolean flash
+        object learn
+        array history
+    }
+    TESTS_ENTRY ||--o{ TEST_RESULT : "one per test id (max 17)"
+    TEST_RESULT {
+        string outcome
+        string detail
+        number at
+    }
+```
+
+*(This diagram is a picture of the saved JSON, not of SQL tables. `TEST_RESULT` is a part inside the `results` object.)*
+
+The **menu** state (`menuStore`) is **not saved** at all.
+
+### 17.2 How saving works
+
+```mermaid
+flowchart LR
+    U["You change a setting"] --> Z["settingsStore.set(...)"]
+    Z --> P["zustand persist middleware"]
+    P --> AS["appStorage.setItem (JS wrapper, never throws)"]
+    AS --> NAT["AppStorageModule.setItem (Kotlin)"]
+    NAT --> SP["SharedPreferences file"]
+    SP -. "next app start" .-> NAT2["getItem (synchronous)"]
+    NAT2 --> P2["sanitizeSettings(...) cleans it"]
+    P2 --> Z
+```
+
+Real code, `settingsStore.ts`:
+
+```ts
+export const useSettingsStore = create<SettingsState>()(
+  persist(
+    set => ({
+      ...DEFAULT_SETTINGS,
+      setThemeMode: themeMode => set({ themeMode }),
+      ...
+    }),
+    {
+      name: 'andriodcheck-settings',
+      version: 1,
+      storage: createJSONStorage(() => appStorage),
+      partialize: s => ({ themeMode: s.themeMode, ... }),   // save only data, not functions
+      merge: (persisted, current) => ({ ...current, ...sanitizeSettings(persisted) }),
+    },
+  ),
+);
+```
+
+- `persist` = automatically save every change.
+- `partialize` = choose what to save (only the data fields).
+- `merge` + `sanitizeSettings` = when loading, **check every field**. If the file was corrupted or edited, bad values are replaced with defaults.
+
+```ts
+themeMode: r.themeMode === 'light' || r.themeMode === 'dark' || r.themeMode === 'system'
+  ? r.themeMode : d.themeMode,
+```
+
+`testStore.ts` does the same thing for test results with `sanitizeResults`.
+
+`appStorage.ts` wraps every native call in `try/catch`, so a storage failure can never crash the app:
+
+```ts
+getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return null; } },
+```
+
+**Privacy facts:** the file is private to the app, **not backed up** (`allowBackup="false"`), removed on uninstall or "Clear data", and nothing is ever sent anywhere.
+
+---
+
+## 18. Permissions, privacy and dependencies
+
+### 18.1 Permissions (from `AndroidManifest.xml`)
+
+| Permission | Why |
+|---|---|
+| `ACCESS_NETWORK_STATE` | Know what kind of connection is active (reads state only). |
+| `ACCESS_WIFI_STATE` | Wi-Fi link details (speed, frequency). |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | **Only** so Android lets the app read the Wi-Fi name. The app does not use your location. Asked when needed. |
+| `ACTIVITY_RECOGNITION` | The step counter sensor (runtime permission). |
+| `VIBRATE` | The vibration test and Morse vibration. |
+| `CAMERA` | Camera measure tool (runtime permission). |
+| `RECORD_AUDIO` | Microphone test and sound meter (runtime). Audio is reduced to a loudness number in memory. |
+
+- **INTERNET** is **only** in the debug build (`src/debug/AndroidManifest.xml`) so the development server works. **The release app has no internet permission.**
+- Camera features are marked `required="false"`, so phones without a camera can still install the app.
+
+### 18.2 What the app deliberately avoids
+
+No IMEI, serial number, phone number, advertising id or account info. No network lookups. No analytics.
+
+### 18.3 Dependencies (from `package.json`)
+
+| Package | Why it is used |
+|---|---|
+| `react`, `react-native` | The UI framework. |
+| `@react-navigation/native`, `bottom-tabs`, `native-stack` | Tabs and the Sensors list → detail stack. |
+| `react-native-screens`, `react-native-safe-area-context` | Needed by React Navigation (native screens; keeping content out of notches). |
+| `react-native-svg` | Draws the ring gauge, charts, compass dial and signal bars. |
+| `zustand` | Tiny state library for the stores. |
+| `@react-native/new-app-screen` | Comes from the project template. |
+| *dev:* `typescript`, `eslint`, `prettier`, `jest`, `react-test-renderer` | Type checking, code style, tests. |
+
+Not used: Expo, Redux, any drawer library, any HTTP library, any database library.
+
+---
+
+## 19. How frontend, backend and database communicate
+
+There is **no remote backend or database**. The "backend" is Kotlin code **inside the same app**, and the "database" is a small local file. The whole communication picture:
+
+```mermaid
+flowchart LR
+    subgraph PHONE["Everything runs inside the phone"]
+        FE["Frontend<br/>React Native screens (TypeScript)"]
+        BR{{"TurboModule bridge<br/>(typed, generated by codegen)"}}
+        BE["'Backend'<br/>Kotlin modules"]
+        OS["Android system services<br/>sensors, battery, camera, /proc"]
+        DB[("Local storage<br/>SharedPreferences file")]
+        FE <--> BR
+        BR <--> BE
+        BE <--> OS
+        BE <--> DB
+    end
+    NET["Internet / servers"]
+    PHONE -. "no connection made by the app" .- NET
+```
+
+Three kinds of calls cross the bridge:
+
+| Kind | JS side | Kotlin side | Example |
+|---|---|---|---|
+| **Ask and wait** (Promise) | `await getBatteryInfo()` | `promise.resolve(map)` | Battery, CPU, memory, network, display, cameras |
+| **Instant answer** (synchronous) | `NativeAppStorage.getItem(key)` | returns a `String?` | Loading settings before the first screen |
+| **Events** (Kotlin pushes to JS) | `onSensorEvent(cb)` | `emitDeviceEvent(...)` | Sensor stream, microphone level |
+
+A fourth kind is the **native view** (`AndriodCameraPreview`): React draws it like a normal component, and it sends a `topStatus` event back.
+
+### 19.1 Why "codegen" matters
+
+```mermaid
+flowchart LR
+    SPEC["src/native/NativeBatteryInfo.ts<br/>(TypeScript spec)"] -->|"build step: codegen<br/>(package.json codegenConfig)"| GEN["Generated Kotlin base class<br/>NativeBatteryInfoSpec"]
+    GEN --> IMPL["BatteryInfoModule.kt<br/>extends it"]
+    SPEC --> JSUSE["batteryInfo.ts calls it"]
+```
+
+If the TypeScript spec and the Kotlin class disagree, the build fails. This is a safety net.
+
+### 19.2 Error handling pattern, every time
+
+1. Kotlin wraps the work in `try/catch`; failure → `promise.reject("E_...")`.
+2. Optional values → `null` (never fake numbers).
+3. Hooks catch errors and expose `error` text.
+4. Screens show `Unavailable` + the reason, or the error.
+
+---
+
+## 20. Tests that check the code
+
+Run with `npm test`. There are **21 test files with 332 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+
+| File | Checks |
+|---|---|
+| `readable.test.ts` | The value-or-reason box |
+| `battery.test.ts`, `cpu.test.ts`, `memory.test.ts`, `network.test.ts`, `displayCamera.test.ts`, `format.test.ts`, `sensors.test.ts` | The maths and labels |
+| `hwtests.test.ts`, `moreTests.test.ts` | Pass/fail rules of the 17 tests |
+| `tools.test.ts` | 55 tests of tool maths (compass, tilt, camera ruler...) |
+| `settings.test.ts`, `persistence.test.ts` | Cleaning bad saved data, saving/loading |
+| `guide.test.ts` | The kid guide content |
+| `morse.test.ts`, `morseLearn.test.ts` | Morse table, encode/decode, timing, hand-key rules, search, Learn questions and answers |
+| `morseScreens.test.tsx` | The Morse screens with the native player mocked: SOS plays the exact segment times, pause/resume/stop, speed change, hand key, a full Learn session and its history, Codes search |
+| `menu.test.tsx` | Side menu: collapsed groups, one open at a time, intents |
+| `screens.test.tsx` | Screens render (with native modules mocked) |
+
+Real example of why tests help: the compass test originally let a **flat** phone pass in "upright" mode. A test found that, and `tiltFromAccel` now returns `null` in that case.
+
+**What tests cannot prove:** the unit tests do not run real hardware. Several things were checked **only on one phone** (a Redmi A5 / POCO C71) and some were **never exercised**: the multi-touch test, the light-sensor test passing, walking with the step counter, the microphone-based Sound meter, the gyroscope code, and an Android 8 (API 26) device.
+
+---
+
+## 21. How the app is built and released
+
+1. **Develop:** `npm start` (Metro bundler) + `npm run android`.
+2. **Check:** `npx tsc --noEmit` (types), `npm run lint`, `npm test`.
+3. **Release build:** in `android/` run `gradlew assembleRelease`.
+   - Signed with a private keystore (`androidcheck-release.jks`); the passwords live only in the user's own Gradle properties file, never inside the project.
+   - **R8** shrinks and obfuscates the code (with keep rules for our own Kotlin classes and for the TurboModule classes), and `shrinkResources` removes unused resources.
+   - **arm64-v8a only**, to keep the file small.
+4. **Result:** `AndriodCheck-1.0-arm64.apk` (about 20 MB) with a `.sha256` checksum file.
+
+**Losing the keystore means you can never publish an update that installs over this app. Keep it backed up and private.**
+
+---
+
+## 22. Glossary
+
+| Word | Kid-friendly meaning |
+|---|---|
+| **React Native** | A toolbox for making phone apps with JavaScript/TypeScript. |
+| **Component** | A building block of the screen (like a Lego brick). |
+| **Hook** | A helper a component hires (names start with `use`). |
+| **State** | Things the screen remembers right now (like the current battery %). |
+| **Store (zustand)** | A shared notebook that many screens can read and write. |
+| **TurboModule** | The telephone line between JavaScript and Kotlin. |
+| **Codegen** | A robot that writes the Kotlin "contract" from the TypeScript spec. |
+| **Native module** | A Kotlin class that can ask Android real questions. |
+| **Promise** | "I'll get back to you with the answer." |
+| **Event** | Kotlin shouting "new reading!" many times. |
+| **Null** | "Nothing / not told." The app uses it instead of fake numbers. |
+| **SharedPreferences** | A tiny private notebook Android gives each app. |
+| **Manifest** | The app's ID card: name, permissions. |
+| **Permission** | Asking the user's OK before using something private. |
+| **R8** | A tool that shrinks and scrambles the release code. |
+| **APK** | The installable app file. |
+| **Sensor** | A tiny part that feels the world (motion, light, magnetism, pressure). |
+| **dBFS** | Loudness relative to the microphone's maximum, not true sound-level dB. |
+| **µT (microtesla)** | The unit for magnetic field strength. |
+
+---
+
+*This document describes the code as it is now. If you add a feature (for example a server or a database), update Part 4, Part 17 and Part 19 so they stay true.*
