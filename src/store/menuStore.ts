@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** Where the side menu wants a screen to go after the tab switches. Consumed (cleared) by the target screen. */
-export type MenuIntent = { kind: 'hardware' | 'test' | 'tool' | 'settings'; id: string; nonce: number };
+export type MenuIntent = { kind: 'hardware' | 'test' | 'tool' | 'settings' | 'dashboard'; id: string; nonce: number };
 
 type MenuState = {
   open: boolean;

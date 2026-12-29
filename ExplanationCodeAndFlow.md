@@ -22,6 +22,8 @@ Everything here comes from the real project files. If something is not in the pr
 10. [The pure-logic files (`src/core`)](#10-the-pure-logic-files-srccore)
 11. [Hooks: the app's "assistants"](#11-hooks-the-apps-assistants)
 12. [Screens and features](#12-screens-and-features)
+    - [12.1 One-Tap Full Diagnosis](#121-one-tap-full-diagnosis)
+    - [12.2 Device Health History](#122-device-health-history)
 13. [Navigation and the left-side menu](#13-navigation-and-the-left-side-menu)
 14. [Live sensors: how streaming works](#14-live-sensors-how-streaming-works)
 15. [Hardware tests](#15-hardware-tests)
@@ -42,6 +44,7 @@ Imagine your phone is a little robot. **AndriodCheck is like a doctor for the ro
 - what the robot is made of (brain = CPU, memory = RAM, storage, screen, cameras),
 - how it feels right now (battery, temperature, network, sensors),
 - whether its body parts work (17 hardware tests),
+- how it has been doing over days and weeks (a private **health history** of battery, memory and storage readings),
 - and it gives you handy tools (compass, level, camera ruler, light meter, and more).
 
 **The most important rule of the project:** *real data only.* The app never makes up numbers. If the phone will not tell it something, the screen says "Unavailable" and explains why.
@@ -114,7 +117,7 @@ AndriodCheckRN/
 ├── App.tsx                   # The root component: theme + navigation.
 ├── package.json              # The shopping list of libraries + the codegen setup.
 ├── jest.config.js            # How tests are run.
-├── __tests__/                # 16 test files (198 tests).
+├── __tests__/                # 26 test files (537 tests).
 │
 ├── src/
 │   ├── native/               # The "telephone": TypeScript side of every Kotlin module.
@@ -125,15 +128,18 @@ AndriodCheckRN/
 │   │   ├── readable.ts       #   - the "value OR reason" box.
 │   │   ├── battery.ts, cpu.ts, memory.ts, network.ts, display.ts, camera.ts
 │   │   ├── sensors.ts, hwtests.ts, tools.ts
+│   │   ├── diagnosis.ts      #   - the One-Tap Full Diagnosis checks and thresholds.
+│   │   ├── health.ts         #   - health history: snapshots, trends, smart findings.
 │   │   ├── settings.ts, format.ts, guide.ts
 │   │
 │   ├── hooks/                # React hooks that fetch data on a timer / stream.
-│   ├── store/                # zustand stores: settingsStore, testStore, menuStore, morseStore.
+│   ├── store/                # zustand stores: settingsStore, testStore, menuStore, morseStore, healthStore.
 │   ├── navigation/           # RootNavigator (6 tabs), SensorsStack, navigationRef.
 │   ├── components/           # Reusable pieces: Screen, InfoCard, SideMenu, charts ...
 │   ├── theme/                # Colours, sizes, light/dark ThemeProvider.
 │   └── screens/
 │       ├── DashboardScreen.tsx, HardwareScreen.tsx, SensorsScreen.tsx,
+│       │   FullDiagnosisScreen.tsx, HealthHistoryScreen.tsx,
 │       │   SensorDetailScreen.tsx, TestsScreen.tsx, ToolsScreen.tsx, SettingsScreen.tsx
 │       ├── hardware/         # CpuTab, BatteryTab, MemoryTab, NetworkTab, DisplayTab, CameraTab
 │       ├── tests/            # TestRunner + the 17 test screens
@@ -174,7 +180,7 @@ You asked for controllers, services, repositories, stored procedures, SQL tables
 |---|---|
 | Controller (receives a request) | A Kotlin `...Module` class. It receives a call from JavaScript. |
 | Service (business rules) | The files in `src/core/` (pure functions). |
-| Repository (loads/saves data) | `appStorage` + the zustand stores (`settingsStore`, `testStore`). |
+| Repository (loads/saves data) | `appStorage` + the zustand stores (`settingsStore`, `testStore`, `morseStore`, `healthStore`). |
 | Database | Android `SharedPreferences` file `andriodcheck_store`. |
 | Frontend | The React Native screens and components. |
 | API call | A call across the TurboModule bridge, for example `getBatteryInfo()`. |
@@ -540,6 +546,8 @@ These files contain **only functions**: numbers in, numbers out. They never call
 | `morse.ts` | The one Morse table, text⇄Morse, timing, hand-key rules, search | `MORSE_TABLE`, `encodeText`, `decodeMorse`, `toTimeline`, `unitMsFromWpm`, `classifyPress` |
 | `qcodes.ts` | The Q-code list and its search | `Q_CODES`, `searchQCodes` |
 | `morseLearn.ts` | Learn levels, quiz questions, answer checking, saved preferences | `LEARN_LEVELS`, `makeQuestion`, `checkAnswer`, `sanitizePrefs` |
+| `diagnosis.ts` | The nine Full Diagnosis checks and their limits | `CHECKS`, `evaluateBattery`, `evaluateMemory`, `overallResult`, the `BATTERY_WARM_C`-style thresholds |
+| `health.ts` | The whole health-history brain: build, clean and add snapshots, trends, chart segments, smart findings | `buildSnapshot`, `sanitizeHealth`, `appendSnapshot`, `summarizeDiagnosis`, `summarizeTrends`, `buildTrendSegments`, `smartFindings` |
 | `guide.ts` | The text of the kid-friendly guide | `GUIDE` |
 
 ### Example: turning a sensor reading into a compass direction
@@ -608,6 +616,8 @@ A hook is a small helper a screen "hires" to fetch data and keep it fresh.
 | `useBackCamera` | Back camera's description (focal length, sensor size) for the camera ruler. |
 | `useCapabilities` | Which test hardware exists (flash, vibrator, earpiece...). |
 | `useBytesFormatter` | Formats bytes following the GB/GiB setting. |
+| `useFullDiagnosis` | Runs the nine diagnosis checks one by one, with progress and cancel ([Part 12.1](#121-one-tap-full-diagnosis)). |
+| `useHealthSnapshot` | Takes a health snapshot on request, and runs the optional automatic recording ([Part 12.2](#122-device-health-history)). |
 | `useLoaded` | Generic "load this when active, and refresh every N ms". |
 | `useResettable`, `useWaitingHint` | Small helpers for tests/tools (a resettable tracker, and a "no reading yet" hint after a few seconds). |
 
@@ -641,7 +651,9 @@ flowchart LR
 
 | Screen | File | What it shows |
 |---|---|---|
-| **Dashboard** | `DashboardScreen.tsx` | A quick summary: device name, Android version, RAM ring gauge, storage, battery, CPU load. |
+| **Dashboard** | `DashboardScreen.tsx` | A quick summary: device name, Android version, RAM ring gauge, storage, battery, CPU load, plus two cards that open full-screen features: **Full diagnosis** and **Health history**. |
+| **Full diagnosis** | `FullDiagnosisScreen.tsx` | Opens from the Dashboard card. Runs nine checks and shows Passed / Warning / Failed / Unavailable for each. |
+| **Health history** | `HealthHistoryScreen.tsx` | Opens from the Dashboard card or the side menu. Saved snapshots, four trend charts, smart findings, diagnosis history, optional automatic recording, Clear history. |
 | **Hardware → CPU** | `hardware/CpuTab.tsx` | Cores, clusters, live frequency/load per core, temperatures from thermal zones. |
 | **Hardware → Battery** | `hardware/BatteryTab.tsx` | Percent, status, temperature, voltage, approx. current chart, health reported by Android, estimated capacity. |
 | **Hardware → Memory** | `hardware/MemoryTab.tsx` | RAM breakdown, swap, internal storage, extra volumes. |
@@ -651,11 +663,167 @@ flowchart LR
 | **Sensors** | `SensorsScreen.tsx`, `SensorDetailScreen.tsx` | Every sensor on the phone grouped by category; tap one for live values and chart. Missing key sensors are listed honestly. |
 | **Tests** | `TestsScreen.tsx` + `tests/*` | 17 hardware tests, with the last result saved. |
 | **Tools** | `ToolsScreen.tsx` + `tools/*` | 13 measuring tools plus the Morse code tool. |
-| **Settings** | `SettingsScreen.tsx` | Theme, units (GB/GiB), refresh rate, temperature unit (°C/°F), battery design capacity, reset, About, Privacy. |
+| **Settings** | `SettingsScreen.tsx` | Theme, units (GB/GiB), refresh rate, temperature unit (°C/°F), battery design capacity, reset (settings and test results only), About, Privacy. |
+
+### 12.1 One-Tap Full Diagnosis
+
+The **Run full diagnosis** button on the Dashboard opens `FullDiagnosisScreen` in a full-screen `Modal`. The screen starts the run as soon as it opens, shows a progress bar ("3 of 9 checks finished. Now: Battery"), and a **Cancel** button.
+
+**The nine checks** (`CHECKS` in `src/core/diagnosis.ts`): software and security patch, processor (CPU), battery, memory (RAM), storage, network, display, cameras, sensors.
+
+**Each check gets one of four words** (`CheckStatus`): *Passed*, *Warning*, *Failed*, *Unavailable*. A symbol is shown next to the word (✓ ! ✕ –), so colour is never the only clue. *Unavailable* means the phone would not say, so the app does not guess.
+
+The limits are this app's own, written in `diagnosis.ts` and shown next to the values:
+
+| Limit | Value |
+|---|---|
+| Battery "warm" / "hot" | 45 °C / 60 °C |
+| Storage warning / failure | 90% / 97% used |
+| Free RAM low | under 10% available |
+| Reported battery state of health low | under 80% |
+| Estimated capacity low (vs the design capacity you typed in) | under 70% |
+
+**How it runs** (`src/hooks/useFullDiagnosis.ts`):
+- Every check is isolated: if one native read throws, only that check becomes *Unavailable* and the rest carry on.
+- The run has a **run id**. Cancel, or leaving the screen, bumps the id, so a late answer from an old run is ignored.
+- A cancelled run produces **no report**, and unfinished checks are never counted as passed.
+- The report (`DiagnosisReport`) lives in React state only. It is **not** saved, so an old diagnosis cannot be reopened. Only a small summary is saved to the health history (see 12.2).
+
+The screen always shows this honest note: a software check built from readings Android gives apps cannot find every fault, such as dead pixels or a weak speaker, so the Tests tab is still useful.
+
+### 12.2 Device Health History
+
+Health history is a **diary of real numbers**. Each entry is a *snapshot*. It lets you watch how the battery temperature, memory and storage change over days, without the app doing anything in the background.
+
+```mermaid
+flowchart LR
+    A["Take snapshot button"] --> C
+    B["A full diagnosis finishes"] --> C
+    D["Automatic recording tick (optional)"] --> C
+    C["useHealthSnapshot.capture()"] --> R["Read battery + memory + ONE cpu sample (thermal status only)"]
+    R --> BS["buildSnapshot() (core/health.ts)"]
+    BS --> ST["healthStore.addSnapshot()"]
+    ST --> AP["appendSnapshot(): checks, sorts, keeps newest 200"]
+    AP --> SP["persist -> appStorage -> SharedPreferences"]
+    ST --> UI["HealthHistoryScreen redraws"]
+```
+
+#### Snapshot collection and the data model
+
+`useHealthSnapshot.capture(source, diagnosis?)` reads the **same native wrappers the rest of the app uses** (`getBatteryInfo`, `getMemoryInfo`, `getCpuSample`). No new permission or native code was added. It reads the battery and memory once each, and takes **one** CPU sample only for Android's coarse thermal status (it does not measure CPU load).
+
+`HealthSnapshot` (`src/core/health.ts`) has these fields, all numbers or short words:
+
+| Field | Meaning |
+|---|---|
+| `at`, `source` | When (epoch ms), and why: `manual`, `diagnosis` or `auto` |
+| `batteryPercent`, `chargeStatus` | Level and charging state |
+| `batteryHealth` | **Android's own report** (good, overheat...). Not a measurement. |
+| `batteryTempC`, `batteryVoltageMv` | Temperature and voltage |
+| `sohPercent`, `cycleCount` | Reported by the phone on Android 14+. Not independently verified. |
+| `estCapacityMah` | An **estimate** from the charge counter, only when the level is at least 15% |
+| `ramAvailablePercent`, `lowMemory` | Free memory, and Android's low-memory flag |
+| `storageUsedPercent` | **Internal storage only** (the read-only system partition is always full and is ignored) |
+| `thermal` | Android's thermal status word (`none`, `light`, ... `shutdown`). Not a temperature. |
+| `diagnosis` | Only for diagnosis snapshots: overall result, counts, each check's status, duration |
+| `na` | A reason for every missing value (`requiresNewerAndroid`, `needsMoreData`, `notReported`...) |
+
+Two honesty rules are built into `buildSnapshot()`:
+- A value outside its plausible range (for example a 500 °C battery) is stored as **missing with a reason**. It is never clamped to a "nearby" number.
+- If nothing at all could be read and there is no diagnosis, **no snapshot is made**.
+
+No names, ids, locations, network names or text are ever stored.
+
+#### Health history persistence
+
+`src/store/healthStore.ts` is a zustand store with its **own storage key**, `andriodcheck-health` (version 1), inside the same `andriodcheck_store` SharedPreferences file. It does not touch the settings, test or Morse entries.
+
+```ts
+persist(..., {
+  name: 'andriodcheck-health',
+  version: 1,
+  storage: createJSONStorage(() => appStorage),
+  partialize: s => ({ snapshots: s.snapshots }),           // save only the list
+  merge: (persisted, current) => ({ ...current, snapshots: sanitizeHealth(persisted?.snapshots) }),
+})
+```
+
+- **`sanitizeHealth()`** checks every saved record when loading: bad records are dropped, a broken field becomes "missing" (never repaired by guessing), counts in a diagnosis summary are recomputed, and the list is sorted newest first. It never throws, whatever it is given.
+- **`appendSnapshot()`** keeps the **newest 200**. A snapshot is refused when it is invalid, has the same timestamp as a saved one, or (manual and automatic only) is within **30 seconds** of another. A refused snapshot changes nothing and causes no write. A diagnosis snapshot always bypasses the 30-second rule.
+- The full 200-snapshot history is about **70 KB** of JSON (tests check it stays under 100 KB for a realistic history).
+- **Clear history** (with a confirmation) empties the list. "Reset settings and results" in Settings does **not** touch the health history.
+
+#### Automatic monitoring (its restrictions)
+
+Automatic recording is **optional, off by default, and never remembered**: it is off every time the Health history screen opens.
+
+| Restriction | How it is enforced |
+|---|---|
+| Only two intervals | `AUTO_INTERVALS` = 15 minutes or 1 hour |
+| Only while the screen is open | The Modal unmounts the screen when closed, which clears the timer |
+| Only while the tab and app are in front | `running = enabled && focused && appActive`. `focused` comes from the Dashboard (`useIsFocused()`), `appActive` from `AppState` |
+| Stops the moment any of those stops | The interval is cleared, and each tick re-checks the current state |
+| No catch-up when you come back | An immediate snapshot happens only when you switch it on or change the interval, never on resume |
+| No background work | No WorkManager, no foreground service, no wake locks, no permissions |
+
+Because only the newest 200 are kept, recording for a long time will eventually **replace older records**. The screen says so.
+
+#### TrendChart and smart findings
+
+`src/components/TrendChart.tsx` draws one chart with `react-native-svg`. It is different from `LiveChart` (which spaces points evenly by position):
+
+- Each reading is placed by its **real time**.
+- Two neighbouring readings **more than 24 hours apart are never joined by a line**: the gap stays empty, because the app will not guess what happened in between.
+- A reading on its own is drawn as a **dot**, and every reading also has a dot.
+- Nothing is interpolated or invented. The drawing maths (`buildChartShapes`) is a plain function with its own tests.
+- Every chart has a text description for screen readers, and the screen repeats the numbers as text (latest, lowest, highest, count, how many snapshots had no value).
+
+`smartFindings()` in `core/health.ts` turns the saved readings into careful, explainable hints. There are 13 rules, for example: battery temperature at or above 45 °C (60 °C is "serious"), storage at or above 90% / 97%, storage rising by 5 points over 7 days, free RAM under 10% in at least 60% of 5+ readings, Android's low-memory flag on at least 3 times, repeated or severe heat status, Android's battery health report, a low or falling reported state of health, a changed capacity estimate (medians of the oldest and newest 3 readings, over 14 days, 15% or more), and a diagnosis that failed the same check in at least 2 of the last 3 runs.
+
+Rules about the findings:
+- A finding needs enough readings (usually 5 for a pattern, 3 for a change over time). One reading only ever gives facts about that moment.
+- Every finding shows its **evidence**, "Based on N readings", the time window, and its **limitations**.
+- Severity is shown by a symbol **and** a word (`i Note`, `! Warning`, `✕ Needs attention`). "Needs attention" never means a part is proven broken. No finding claims a hardware failure or predicts when something will fail.
+- The thresholds are imported from `diagnosis.ts`, so there is only one copy of each limit.
+
+#### Full Diagnosis integration
+
+When a full diagnosis **finishes all nine checks**, `FullDiagnosisScreen` saves one `diagnosis` snapshot:
+
+```ts
+useEffect(() => {
+  if (phase !== 'done' || !report || savedReport.current === report) return;
+  const summary = summarizeDiagnosis(report);      // null unless all nine checks produced a result
+  if (!summary) return;
+  savedReport.current = report;
+  capture('diagnosis', summary).catch(() => {});   // a failure to save never disturbs the screen
+}, [phase, report, capture]);
+```
+
+- A **cancelled** run is never saved, and neither is a run you close in the middle.
+- The saved summary holds the counts and each check's status, not the readings. The snapshot's own numbers (battery, memory, ...) are read a few milliseconds after the run, with the same readers.
+- The diagnosis screen's text and layout are unchanged by this. The history lists diagnosis runs (counts and the names of checks that did not pass), and explains that an old run cannot be reopened in detail.
+
+#### Dashboard and side-menu navigation
+
+- The Dashboard has a **Health history** card (next to Full diagnosis). `HealthHistoryModal` is rendered inside `DashboardScreen` and receives the Dashboard's `focused` value.
+- In the side menu, **Dashboard** is now a group with two entries: **Open Dashboard** and **Health history**. Its count reads "1 item" (the menu now uses the singular).
+- The menu uses the same *intent* trick as [Part 13.2](#132-the-left-side-menu), with a new kind `'dashboard'`. `DashboardScreen` handles `{ kind: 'dashboard', id: 'health' }` **only while it is in front** (`focused`): if the intent arrives early it waits, and then it opens the screen and clears the note. Intents meant for other tabs are left alone.
+
+#### Why the Dashboard and Health history RAM numbers can differ a little
+
+Both use real readings, but they are **different Android sources**, read at different moments:
+
+| Where | Source of "available" | Shown as |
+|---|---|---|
+| Dashboard RAM ring | `ActivityManager.MemoryInfo.availMem` (from `getLiveStatus`), used = total − available | **Used**, whole percent (for example 40%) |
+| Health history, and the Hardware → Memory tab | `/proc/meminfo` **`MemAvailable`** through `buildRamBreakdown()` (falls back to `availMem` only if `/proc/meminfo` cannot be read) | **Available**, one decimal (for example 60.5%) |
+
+Both share the same total RAM (about 3.98 GB on the test phone). `availMem` and `MemAvailable` are not the same estimate of "free", and free memory also changes every second as apps come and go, so a gap of a point or two is normal. Checked on the test phone: `/proc/meminfo` gave MemTotal 3,885,424 kB and MemAvailable 2,349,144 kB, which is **60.5% available**, exactly what Health history showed; the Dashboard showed about 40% used (about 60% available) in the same minute. Neither number is wrong, and neither is made up.
 
 ### Reusable building blocks (`src/components`)
 
-`Screen` (page frame with title and hamburger button), `InfoCard`, `MetricRow`, `LiveChart`, `RingGauge`, `StackedBar`, `SignalBars`, `Chip`, `Segmented`, `SubTabs`, `Button`, `Icon`, `SideMenu`, `ComingSoonCard`.
+`Screen` (page frame with title and hamburger button), `InfoCard`, `MetricRow`, `LiveChart`, `TrendChart` (time-based chart for the health history), `RingGauge`, `StackedBar`, `SignalBars`, `Chip`, `Segmented`, `SubTabs`, `Button`, `Icon`, `SideMenu`, `ComingSoonCard`.
 
 Using shared pieces means every screen looks consistent, and a fix in one place fixes it everywhere.
 
@@ -693,7 +861,7 @@ There is no drawer library. It uses React Native's `Modal` + `Animated` (a drawe
 `src/store/menuStore.ts` (real code):
 
 ```ts
-export type MenuIntent = { kind: 'hardware' | 'test' | 'tool' | 'settings'; id: string; nonce: number };
+export type MenuIntent = { kind: 'hardware' | 'test' | 'tool' | 'settings' | 'dashboard'; id: string; nonce: number };
 
 export const useMenuStore = create<MenuState>(set => ({
   open: false,
@@ -745,7 +913,7 @@ sequenceDiagram
 
 **Why validate with `isToolId`?** Never trust an id blindly; an unknown id is ignored instead of crashing.
 
-`HardwareScreen`, `TestsScreen` and `SettingsScreen` do the same thing with their own `kind`. The menu itself is **not saved** (UI-only state).
+`HardwareScreen`, `TestsScreen` and `SettingsScreen` do the same thing with their own `kind`. `DashboardScreen` does it for `'dashboard'` (the Health history item), but only while it is the visible tab (see [Part 12.2](#122-device-health-history)). Dashboard is now a group too (with one item), and its count text says "1 item", not "1 items". The menu itself is **not saved** (UI-only state).
 
 `navigationRef.ts` is a global handle so code outside a screen (like the menu) can switch tabs.
 
@@ -1031,13 +1199,14 @@ The hand key uses `keyDown` (loops a pure tone, vibrates, torch on) and `keyUp`.
 
 ### 17.1 What is stored
 
-There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **three** key-value entries:
+There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **four** key-value entries:
 
 | "Table" (storage key) | Saved by | What it holds |
 |---|---|---|
 | `andriodcheck-settings` | `settingsStore.ts` | `themeMode`, `designCapacityMah`, `unitSystem`, `refreshMs`, `temperatureUnit` |
 | `andriodcheck-tests` | `testStore.ts` | `results`: for each test id → `{ outcome, detail, at }` |
-| `andriodcheck-morse` | `morseStore.ts` | `wpm`, `toneHz`, `sound`, `vibrate`, `flash`, `learn` settings, `history` (max 50 sessions) |
+| `andriodcheck-morse` | `morseStore.ts` | `wpm`, `toneHz`, `sound`, `vibrate`, `flash`, `learn` settings, `history` (max 50 practice rounds: time, level, mode, direction, answer type, correct/total; the text you type is not saved) |
+| `andriodcheck-health` | `healthStore.ts` | `snapshots`: the newest 200 health snapshots (see [Part 12.2](#122-device-health-history)) |
 
 Each is stored as one JSON text. There are no relations, joins or foreign keys, because there is nothing to join.
 
@@ -1046,6 +1215,7 @@ erDiagram
     SHARED_PREFERENCES_FILE ||--|| SETTINGS_ENTRY : "key andriodcheck-settings"
     SHARED_PREFERENCES_FILE ||--|| TESTS_ENTRY : "key andriodcheck-tests"
     SHARED_PREFERENCES_FILE ||--|| MORSE_ENTRY : "key andriodcheck-morse"
+    SHARED_PREFERENCES_FILE ||--|| HEALTH_ENTRY : "key andriodcheck-health"
     SETTINGS_ENTRY {
         string themeMode
         number designCapacityMah
@@ -1064,6 +1234,21 @@ erDiagram
         boolean flash
         object learn
         array history
+    }
+    HEALTH_ENTRY {
+        array snapshots
+    }
+    HEALTH_ENTRY ||--o{ HEALTH_SNAPSHOT : "newest 200"
+    HEALTH_SNAPSHOT {
+        number at
+        string source
+        number batteryPercent
+        number batteryTempC
+        number ramAvailablePercent
+        number storageUsedPercent
+        string thermal
+        object diagnosis
+        object na
     }
     TESTS_ENTRY ||--o{ TEST_RESULT : "one per test id (max 17)"
     TEST_RESULT {
@@ -1121,7 +1306,7 @@ themeMode: r.themeMode === 'light' || r.themeMode === 'dark' || r.themeMode === 
   ? r.themeMode : d.themeMode,
 ```
 
-`testStore.ts` does the same thing for test results with `sanitizeResults`.
+`testStore.ts` does the same thing for test results with `sanitizeResults`, `morseStore.ts` with `sanitizePrefs`, and `healthStore.ts` with `sanitizeHealth` (record by record).
 
 `appStorage.ts` wraps every native call in `try/catch`, so a storage failure can never crash the app:
 
@@ -1129,7 +1314,7 @@ themeMode: r.themeMode === 'light' || r.themeMode === 'dark' || r.themeMode === 
 getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return null; } },
 ```
 
-**Privacy facts:** the file is private to the app, **not backed up** (`allowBackup="false"`), removed on uninstall or "Clear data", and nothing is ever sent anywhere.
+**Privacy facts:** the file is private to the app, **not backed up** (`allowBackup="false"`, and the data-extraction rules exclude shared preferences from cloud backup and phone-to-phone transfer), removed on uninstall or "Clear data", and nothing is ever sent anywhere. Which button erases what: *Reset settings and results* (Settings) erases settings and hardware-test results; *Clear history* in the Morse Learn tab erases the Morse practice results; *Clear history* in Health history erases the snapshots. Each leaves the others alone.
 
 ---
 
@@ -1152,7 +1337,7 @@ getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return
 
 ### 18.2 What the app deliberately avoids
 
-No IMEI, serial number, phone number, advertising id or account info. No network lookups. No analytics.
+No IMEI, serial number, phone number, advertising id or account info. No network lookups. No analytics. Health history adds **no permission and no background work**: it only stores numbers the app already reads, only while the app is open.
 
 ### 18.3 Dependencies (from `package.json`)
 
@@ -1223,7 +1408,7 @@ If the TypeScript spec and the Kotlin class disagree, the build fails. This is a
 
 ## 20. Tests that check the code
 
-Run with `npm test`. There are **21 test files with 332 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+Run with `npm test`. There are **26 test files with 537 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
 
 | File | Checks |
 |---|---|
@@ -1231,12 +1416,18 @@ Run with `npm test`. There are **21 test files with 332 tests**, all passing at 
 | `battery.test.ts`, `cpu.test.ts`, `memory.test.ts`, `network.test.ts`, `displayCamera.test.ts`, `format.test.ts`, `sensors.test.ts` | The maths and labels |
 | `hwtests.test.ts`, `moreTests.test.ts` | Pass/fail rules of the 17 tests |
 | `tools.test.ts` | 55 tests of tool maths (compass, tilt, camera ruler...) |
-| `settings.test.ts`, `persistence.test.ts` | Cleaning bad saved data, saving/loading |
+| `settings.test.ts`, `persistence.test.ts` | Cleaning bad saved data, saving/loading (settings, test results, Morse and health stores) |
 | `guide.test.ts` | The kid guide content |
 | `morse.test.ts`, `morseLearn.test.ts` | Morse table, encode/decode, timing, hand-key rules, search, Learn questions and answers |
 | `morseScreens.test.tsx` | The Morse screens with the native player mocked: SOS plays the exact segment times, pause/resume/stop, speed change, hand key, a full Learn session and its history, Codes search |
 | `menu.test.tsx` | Side menu: collapsed groups, one open at a time, intents |
 | `screens.test.tsx` | Screens render (with native modules mocked) |
+| `diagnosis.test.ts`, `fullDiagnosis.test.tsx` | The nine checks and their limits; the diagnosis screen, cancelling, and saving a finished run to the health history |
+| `health.test.ts` | Snapshot building and validation, adding and the 200 limit, trends, chart segments, every smart-finding rule at, below and above its limit, diagnosis summaries, hostile input, history size |
+| `useHealthSnapshot.test.tsx` | Taking snapshots, the 30-second rule, and automatic recording starting and stopping with focus and app state |
+| `healthScreen.test.tsx` | The Health history screen, the chart drawing maths, clearing, automatic recording, and the modal |
+| `dashboardHealth.test.tsx` | The Dashboard card and the side-menu route to Health history |
+| `privacy.test.tsx` | The privacy text for Health history, the Morse history, and no cloud upload |
 
 Real example of why tests help: the compass test originally let a **flat** phone pass in "upright" mode. A test found that, and `tiltFromAccel` now returns `null` in that case.
 
@@ -1279,9 +1470,13 @@ Real example of why tests help: the compass test originally let a **flat** phone
 | **R8** | A tool that shrinks and scrambles the release code. |
 | **APK** | The installable app file. |
 | **Sensor** | A tiny part that feels the world (motion, light, magnetism, pressure). |
+| **Snapshot** | One saved entry in the health history: a handful of real numbers and the time they were read. |
+| **Thermal status** | Android's own word for how hot the phone is running (none, light, moderate, severe...). It is not a temperature. |
+| **Smart finding** | A careful hint made from saved snapshots, with its evidence and limits. It never says a part is broken. |
 | **dBFS** | Loudness relative to the microphone's maximum, not true sound-level dB. |
 | **µT (microtesla)** | The unit for magnetic field strength. |
 
 ---
 
 *This document describes the code as it is now. If you add a feature (for example a server or a database), update Part 4, Part 17 and Part 19 so they stay true.*
+

@@ -31,3 +31,22 @@ describe('about guide', () => {
     for (const s of GUIDE) expect(new Set(s.items.map(i => i.term)).size).toBe(s.items.length);
   });
 });
+
+describe('about guide: health history', () => {
+  const dash = GUIDE.find(s => s.id === 'dashboard')!;
+  const find = (term: string) => dash.items.find(i => i.term === term)?.text ?? '';
+
+  it('explains health history, its charts and findings, and automatic recording on the Dashboard section', () => {
+    expect(find('Health history')).toContain('Clear history');
+    expect(find('Health history')).toContain('200');
+    expect(find('Reading the health charts and findings')).toContain('never draws a line across a long gap');
+    expect(find('Automatic recording')).toContain('off each time you open the screen');
+    expect(find('Automatic recording')).toContain('never keeps working in the background');
+  });
+
+  it('does not claim Reset erases the health history', () => {
+    const reset = GUIDE.find(s => s.id === 'settings')!.items.find(i => i.term === 'Reset settings and results')!.text;
+    expect(reset).toContain('Health history');
+    expect(reset).toContain('not touched');
+  });
+});

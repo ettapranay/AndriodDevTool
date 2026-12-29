@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { Button } from '../components/Button';
@@ -16,8 +16,10 @@ import { useLiveStatus, useStaticInfo } from '../hooks/useDeviceInfo';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme/tokens';
 import { formatTemperature } from '../core/settings';
+import { useMenuStore } from '../store/menuStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { FullDiagnosisModal } from './FullDiagnosisScreen';
+import { HealthHistoryModal } from './HealthHistoryScreen';
 
 const PENDING: Readable<string> = { available: false, reason: 'notReported' };
 
@@ -31,6 +33,17 @@ export function DashboardScreen() {
   const { status, error: liveError } = useLiveStatus(refreshMs, focused);
   const cpu = useCpuMonitor(refreshMs, focused);
   const [diagnosisOpen, setDiagnosisOpen] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
+
+  // The side menu's "Health history" item. Handled only while the Dashboard is in front, so it is never opened behind another tab.
+  const intent = useMenuStore(s => s.intent);
+  const clearIntent = useMenuStore(s => s.clearIntent);
+  useEffect(() => {
+    if (intent?.kind === 'dashboard' && focused) {
+      if (intent.id === 'health') setHealthOpen(true);
+      clearIntent();
+    }
+  }, [intent, focused, clearIntent]);
 
   const error = infoError ?? liveError;
   if (error) {
@@ -79,6 +92,14 @@ export function DashboardScreen() {
           seconds. It uses only real readings, and nothing leaves your phone.
         </Text>
         <Button label="Run full diagnosis" onPress={() => setDiagnosisOpen(true)} />
+      </InfoCard>
+
+      <InfoCard title="Health history">
+        <Text style={[typography.body, { color: t.textMuted, marginBottom: spacing.md }]}>
+          Save snapshots of your battery, memory and storage readings and watch how they change over days and weeks. Saved only on this
+          phone, and only while the app is open.
+        </Text>
+        <Button label="Open health history" variant="secondary" onPress={() => setHealthOpen(true)} />
       </InfoCard>
 
       <View style={styles.row}>
@@ -153,6 +174,7 @@ export function DashboardScreen() {
         </View>
       </InfoCard>
     <FullDiagnosisModal visible={diagnosisOpen} onClose={() => setDiagnosisOpen(false)} />
+    <HealthHistoryModal visible={healthOpen} onClose={() => setHealthOpen(false)} focused={focused} />
     </Screen>
   );
 }

@@ -16,7 +16,12 @@ type Item = { id: string; label: string; intent?: { kind: MenuIntent['kind']; id
 type Group = { tab: Tab; label: string; icon: IconName; items?: Item[] };
 
 const GROUPS: Group[] = [
-  { tab: 'Dashboard', label: 'Dashboard', icon: 'dashboard' },
+  {
+    tab: 'Dashboard',
+    label: 'Dashboard',
+    icon: 'dashboard',
+    items: [{ id: 'health', label: 'Health history', intent: { kind: 'dashboard', id: 'health' } }],
+  },
   {
     tab: 'Hardware',
     label: 'Hardware',
@@ -48,6 +53,8 @@ const GROUPS: Group[] = [
 ];
 
 const DURATION = 220;
+
+const itemsWord = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
 
 /**
  * Left-side menu that lists every bottom tab. Groups start closed so the list stays short; opening one closes
@@ -116,7 +123,7 @@ export function SideMenu() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={g.items ? { expanded: isOpen } : { selected: active }}
-                    accessibilityLabel={g.items ? `${g.label}, ${g.items.length} items, ${isOpen ? 'tap to show less' : 'tap to show more'}` : g.label}
+                    accessibilityLabel={g.items ? `${g.label}, ${itemsWord(g.items.length)}, ${isOpen ? 'tap to show less' : 'tap to show more'}` : g.label}
                     onPress={() => (g.items ? setExpanded(isOpen ? null : g.tab) : choose(g.tab))}
                     style={({ pressed }) => [styles.row, { backgroundColor: active ? t.primaryContainer : 'transparent', opacity: pressed ? 0.7 : 1 }]}>
                     <Icon name={g.icon} color={active ? t.primary : t.text} size={22} />
@@ -131,7 +138,7 @@ export function SideMenu() {
                         accessibilityRole="button"
                         onPress={() => choose(g.tab)}
                         style={({ pressed }) => [styles.sub, { opacity: pressed ? 0.7 : 1 }]}>
-                        <Text style={[typography.body, { color: t.primary, fontWeight: '700' }]}>Open {g.label}</Text>
+                        <Text style={[typography.body, { color: t.primary, fontWeight: '700' }]}>{`Open ${g.label}`}</Text>
                       </Pressable>
                       {g.items.map(it => (
                         <Pressable

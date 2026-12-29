@@ -27,6 +27,9 @@ export const GUIDE: GuideSection[] = [
       { term: 'Storage ring', text: 'Storage is the phone\'s cupboard, where photos, apps and videos are kept. The ring shows how full the cupboard is.' },
       { term: 'Battery', text: 'How full the battery is, how warm it is, and whether it is charging.' },
       { term: 'Full diagnosis (one tap)', text: 'The "Run full diagnosis" button is like a quick check-up at the doctor. It looks at the update date, the brain, the battery, the desk (RAM), the cupboard (storage), the network, the screen, the cameras and the sensors, one after another, and shows a progress bar. Each part gets a word: Passed means it looks healthy, Warning means keep an eye on it, Failed means the phone itself reports a problem, and Unavailable means the phone would not say, so the app does not guess. It cannot find everything, such as a dead pixel or a weak speaker, so the Tests tab is still useful.' },
+      { term: 'Health history', text: 'A diary for your phone. Each time you tap "Take snapshot" (or finish a full diagnosis), the app writes down a few real numbers: how full the battery is, how warm it is, how much of the desk (RAM) is free and how full the cupboard (storage) is. Later you can look at little charts to see how they change over days and weeks. The diary only holds the newest 200 notes, so the oldest note is rubbed out to make room for a new one. It lives only on your phone, and "Clear history" erases it. Open it from the Health history card on the Dashboard or from the menu.' },
+      { term: 'Reading the health charts and findings', text: 'Each chart puts every note at the time it was written, and it never draws a line across a long gap, because it will not guess what happened in between. With only one note you see a dot. "Smart findings" are careful hints, such as "the battery was warm several times". They say how many notes they are based on and what they cannot tell you, and they never say a part is broken.' },
+      { term: 'Automatic recording', text: 'An optional switch inside Health history that takes a note every 15 minutes or every hour. It is off each time you open the screen. It only works while that screen is open and the app is in front, and it stops the moment you leave. The app never keeps working in the background. If you leave it on for a very long time, the diary fills up and new notes replace the oldest ones.' },
       { term: 'Processor and display', text: 'The name of the chip that is the phone\'s brain, how many workers it has, and how many tiny dots (pixels) the screen has.' },
     ],
   },
@@ -188,7 +191,7 @@ export const GUIDE: GuideSection[] = [
       { term: 'Temperature unit', text: 'Show battery temperature in Celsius or Fahrenheit.' },
       { term: 'Size units', text: 'Count sizes in GB or GiB.' },
       { term: 'Battery design capacity', text: 'The number you typed in for how big your battery was when new. You can clear it any time.' },
-      { term: 'Reset settings and results', text: 'Puts everything back the way it was on the very first day, after asking if you are sure.' },
+      { term: 'Reset settings and results', text: 'Puts your settings and your test results back the way they were on the very first day, after asking if you are sure. Your Health history diary is not touched by this; you erase it with Clear history inside Health history.' },
     ],
   },
   {
@@ -211,7 +214,7 @@ export const GUIDE: GuideSection[] = [
       { term: 'It keeps secrets', text: 'It never sends your information anywhere. It has no internet connection of its own.' },
       { term: 'It never reads private things', text: 'Not your phone number, your messages, your photos, your contacts, or your phone\'s secret ID numbers.' },
       { term: 'It asks first', text: 'Location (only to show the Wi-Fi name), microphone (only for the microphone test and the sound meter), camera (only for Camera measure, and it never saves a picture) and physical activity (only for step sensors). You can say no, and the rest of the app still works.' },
-      { term: 'You are the boss', text: 'You can reset everything, or remove the app, and all its saved data goes away.' },
+      { term: 'You are the boss', text: 'You can reset your settings, clear the Health history diary, or remove the app, and the saved data goes away.' },
     ],
   },
 ];

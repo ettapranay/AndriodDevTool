@@ -96,11 +96,49 @@ describe('side menu', () => {
     expect(useMenuStore.getState().intent).toMatchObject({ kind: 'tool', id: 'compass' });
   });
 
-  it('a plain tab (Dashboard) closes the menu without any intent', async () => {
+  it('a plain tab (Sensors) closes the menu without any intent', async () => {
     useMenuStore.setState({ open: true });
     const tree = await renderScreen(<SideMenu />);
-    await press(tree, 'Dashboard');
+    await press(tree, 'Sensors');
     expect(useMenuStore.getState().open).toBe(false);
     expect(useMenuStore.getState().intent).toBeNull();
+  });
+
+  it('Dashboard is a group with one item, worded in the singular, hidden until opened', async () => {
+    useMenuStore.setState({ open: true });
+    const tree = await renderScreen(<SideMenu />);
+    expect(textOf(tree)).not.toContain('Health history');
+    await press(tree, /^Dashboard, 1 item, tap to show more$/);
+    const text = textOf(tree);
+    expect(text).toContain('Open Dashboard');
+    expect(text).toContain('Health history');
+    expect(text).not.toContain('1 items');
+    await press(tree, /^Dashboard, 1 item, tap to show less$/);
+    expect(textOf(tree)).not.toContain('Health history');
+  });
+
+  it('Health history closes the menu and records a dashboard intent', async () => {
+    useMenuStore.setState({ open: true });
+    const tree = await renderScreen(<SideMenu />);
+    await press(tree, /^Dashboard, 1 item/);
+    await pressText(tree, 'Health history');
+    expect(useMenuStore.getState().open).toBe(false);
+    expect(useMenuStore.getState().intent).toMatchObject({ kind: 'dashboard', id: 'health' });
+  });
+
+  it('"Open Dashboard" goes to the tab with no intent', async () => {
+    useMenuStore.setState({ open: true });
+    const tree = await renderScreen(<SideMenu />);
+    await press(tree, /^Dashboard, 1 item/);
+    await pressText(tree, 'Open Dashboard');
+    expect(useMenuStore.getState().open).toBe(false);
+    expect(useMenuStore.getState().intent).toBeNull();
+  });
+
+  it('no group says "1 items"', async () => {
+    useMenuStore.setState({ open: true });
+    const tree = await renderScreen(<SideMenu />);
+    const labels = tree.root.findAll((n: any) => typeof n.props.accessibilityLabel === 'string').map((n: any) => n.props.accessibilityLabel);
+    expect(labels.filter((l: string) => /\b1 items\b/.test(l))).toEqual([]);
   });
 });

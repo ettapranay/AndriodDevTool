@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../components/Button';
 import { InfoCard } from '../components/InfoCard';
 import { MetricRow } from '../components/MetricRow';
 import { Screen } from '../components/Screen';
 import { CheckDetail, CheckStatus, checkStatusLabel, DIAGNOSIS_DISCLAIMER } from '../core/diagnosis';
+import { summarizeDiagnosis } from '../core/health';
 import { summarize } from '../core/hwtests';
 import { DiagnosisDeps, DiagnosisRow, useFullDiagnosis } from '../hooks/useFullDiagnosis';
+import { HealthDeps, realDeps as realHealthDeps, useHealthSnapshot } from '../hooks/useHealthSnapshot';
 import { useTestStore } from '../store/testStore';
 import { Palette } from '../theme/colors';
 import { useTheme } from '../theme/ThemeProvider';
@@ -109,6 +111,28 @@ export function FullDiagnosisScreen({ onClose, deps }: { onClose: () => void; de
   const t = useTheme();
   const { phase, rows, report, start, cancel, progress } = useFullDiagnosis(deps);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+
+  // A finished diagnosis is also saved to the health history. The snapshot is read with the same readers the
+  // diagnosis uses (tests inject fakes through `deps`; the app uses the real native wrappers).
+  const healthDeps = useMemo<HealthDeps>(
+    () =>
+      deps
+        ? { getBatteryInfo: deps.getBatteryInfo, getMemoryInfo: deps.getMemoryInfo, getCpuSample: deps.getCpuSample, apiLevel: realHealthDeps.apiLevel, now: deps.now }
+        : realHealthDeps,
+    [deps],
+  );
+  const { capture } = useHealthSnapshot(true, healthDeps);
+  const savedReport = useRef<unknown>(null);
+  useEffect(() => {
+    // Only a COMPLETED run reaches phase 'done' with a report: a cancelled run is 'cancelled' and has none.
+    // summarizeDiagnosis() also returns null unless all nine checks produced a result.
+    // Each run makes a new report object, so a re-render of the same finished report saves nothing twice.
+    if (phase !== 'done' || !report || savedReport.current === report) return;
+    const summary = summarizeDiagnosis(report);
+    if (!summary) return;
+    savedReport.current = report;
+    capture('diagnosis', summary).catch(() => {}); // capture never rejects; a failure to save must not disturb the diagnosis screen
+  }, [phase, report, capture]);
 
   useEffect(() => {
     start();

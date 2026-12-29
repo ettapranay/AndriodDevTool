@@ -19,6 +19,10 @@ jest.mock('../src/native/sensorProbe', () => ({ probeSensors: jest.fn() }));
 
 import { FullDiagnosisScreen } from '../src/screens/FullDiagnosisScreen';
 import { DiagnosisDeps } from '../src/hooks/useFullDiagnosis';
+import { useHealthStore } from '../src/store/healthStore';
+
+// The health history is one shared store; every test starts with it empty.
+beforeEach(() => useHealthStore.setState({ snapshots: [] }));
 
 const flush = async () => {
   for (let i = 0; i < 12; i++) await act(async () => { await new Promise<void>(r => setImmediate(() => r())); });
@@ -113,5 +117,127 @@ describe('Full diagnosis screen', () => {
     await pressText(tree, 'Run again');
     await flush();
     expect(textOf(tree)).toContain('Everything that could be checked passed');
+  });
+});
+
+describe('Full diagnosis: saving to the health history', () => {
+  /** A clock that moves on a minute every time it is read, so two runs never share a timestamp. */
+  const ticking = () => {
+    let t = Date.parse('2026-12-23T10:00:00Z');
+    return () => (t += 60_000);
+  };
+  const saved = () => useHealthStore.getState().snapshots;
+
+  it('saves one snapshot when a diagnosis completes, with the real readings and the result summary', async () => {
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={goodDeps({ now: ticking() })} />);
+    await flush();
+    expect(textOf(tree)).toContain('9 passed');
+    expect(saved()).toHaveLength(1);
+    const s = saved()[0];
+    expect(s.source).toBe('diagnosis');
+    expect(s).toMatchObject({ batteryPercent: 80, batteryTempC: 30, ramAvailablePercent: 50, storageUsedPercent: 50, thermal: 'none', chargeStatus: 'discharging' });
+    expect(s.diagnosis).toMatchObject({ overall: 'passed', counts: { passed: 9, warning: 0, failed: 0, unavailable: 0 } });
+    expect(Object.keys(s.diagnosis!.checks)).toHaveLength(9);
+  });
+
+  it('records problems and unavailable checks exactly as the diagnosis reported them', async () => {
+    const deps = goodDeps({
+      now: ticking(),
+      getBatteryInfo: async () => ({ percent: 80, status: 'discharging', health: 'overheat', temperatureC: 30, voltageMv: 4000 }) as any,
+      getNetworkInfo: async () => {
+        throw new Error('network service died');
+      },
+    });
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={deps} />);
+    await flush();
+    expect(textOf(tree)).toContain('1 failed');
+    const d = saved()[0].diagnosis!;
+    expect(d.overall).toBe('failed');
+    expect(d.counts).toEqual({ passed: 7, warning: 0, failed: 1, unavailable: 1 });
+    expect(d.checks.battery).toBe('failed');
+    expect(d.checks.network).toBe('unavailable');
+    expect(saved()[0].batteryHealth).toBe('overheat');
+  });
+
+  it('saves nothing when the diagnosis is cancelled', async () => {
+    const never = () => new Promise<any>(() => {});
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={goodDeps({ now: ticking(), getBatteryInfo: never })} />);
+    await flush();
+    await pressText(tree, 'Cancel');
+    await flush();
+    expect(textOf(tree)).toContain('You stopped the diagnosis');
+    expect(saved()).toEqual([]);
+  });
+
+  it('saves nothing when the screen is closed in the middle of a run', async () => {
+    const never = () => new Promise<any>(() => {});
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={goodDeps({ now: ticking(), getMemoryInfo: never })} />);
+    await flush();
+    await act(async () => tree.unmount());
+    await flush();
+    expect(saved()).toEqual([]);
+  });
+
+  it('saves a second snapshot when the diagnosis is run again', async () => {
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={goodDeps({ now: ticking() })} />);
+    await flush();
+    expect(saved()).toHaveLength(1);
+    await pressText(tree, 'Run again');
+    await flush();
+    expect(saved()).toHaveLength(2);
+    expect(saved()[0].at).toBeGreaterThan(saved()[1].at);
+  });
+
+  it('does not save the same finished report again when the screen redraws', async () => {
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={goodDeps({ now: ticking() })} />);
+    await flush();
+    expect(saved()).toHaveLength(1);
+    await pressText(tree, 'Memory (RAM)'); // expands a row: a redraw with the same report
+    await pressText(tree, 'Memory (RAM)');
+    await flush();
+    expect(saved()).toHaveLength(1);
+  });
+
+  it('still records the diagnosis when none of the readings can be taken, and the screen is unaffected', async () => {
+    const fail = async () => {
+      throw new Error('unreadable');
+    };
+    const deps = goodDeps({ now: ticking(), getBatteryInfo: fail as any, getMemoryInfo: fail as any });
+    // the CPU sample is also used by the snapshot: after the diagnosis's own two reads it fails
+    deps.getCpuSample = jest.fn().mockResolvedValueOnce({ timestampUs: 0, cores: [], thermalStatus: 'none', thermalHeadroom: null }).mockResolvedValueOnce({ timestampUs: 1, cores: [], thermalStatus: 'none', thermalHeadroom: null }).mockRejectedValue(new Error('unreadable')) as any;
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={deps} />);
+    await flush();
+    const text = textOf(tree);
+    expect(text).toContain('3 unavailable'); // battery, plus memory and storage (they share one read)
+    expect(text).toContain('6 passed');
+    expect(saved()).toHaveLength(1);
+    expect(saved()[0].batteryPercent).toBeNull();
+    expect(saved()[0].na?.batteryPercent).toBe('notReported');
+    expect(saved()[0].diagnosis?.counts).toMatchObject({ passed: 6, unavailable: 3 });
+  });
+
+  it('a failure to save never changes what the diagnosis screen shows', async () => {
+    const original = useHealthStore.getState().addSnapshot;
+    useHealthStore.setState({
+      addSnapshot: () => {
+        throw new Error('disk full');
+      },
+    });
+    try {
+      const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={goodDeps({ now: ticking() })} />);
+      await flush();
+      const text = textOf(tree);
+      expect(text).toContain('Everything that could be checked passed');
+      expect(text).toContain('9 passed');
+      expect(saved()).toEqual([]);
+    } finally {
+      useHealthStore.setState({ addSnapshot: original });
+    }
+  });
+
+  it('keeps the existing diagnosis screen text unchanged (nothing new is shown)', async () => {
+    const tree = await renderScreen(<FullDiagnosisScreen onClose={() => {}} deps={goodDeps({ now: ticking() })} />);
+    await flush();
+    expect(textOf(tree)).not.toMatch(/health history|snapshot/i);
   });
 });
