@@ -4,7 +4,7 @@ import { buildSnapshot, HEALTH_LIMIT, HealthSnapshot } from '../src/core/health'
 function loadStores(saved: Record<string, string | null>) {
   const written: Record<string, string> = {};
   const writes = { count: 0 };
-  let stores!: { settings: any; tests: any; health: any; charging: any; storage: any; network: any };
+  let stores!: { settings: any; tests: any; health: any; charging: any; storage: any; network: any; gps: any };
   jest.isolateModules(() => {
     jest.doMock('../src/native/appStorage', () => ({
       appStorage: {
@@ -23,6 +23,7 @@ function loadStores(saved: Record<string, string | null>) {
       charging: require('../src/store/chargingStore').useChargingStore,
       storage: require('../src/store/storageStore').useStorageStore,
       network: require('../src/store/networkStore').useNetworkStore,
+      gps: require('../src/store/gpsStore').useGpsStore,
     };
   });
   return { ...stores, written, writes };
@@ -572,5 +573,45 @@ describe('network store: loading saved data', () => {
     expect(network.getState().snapshots).toHaveLength(NETWORK_HISTORY_LIMIT);
     network.getState().clearHistory();
     expect(network.getState().snapshots).toEqual([]);
+  });
+});
+
+// ---- GPS history ----------------------------------------------------------------------------------------------
+import { GPS_HISTORY_LIMIT, GpsSnapshot } from '../src/core/gpsHistory';
+
+const GPS_KEY = 'andriodcheck-gps';
+const gSnap = (i: number, o: Record<string, unknown> = {}) => ({
+  id: `g${i}`, at: T0 + i * MIN, durationMs: 60_000, inView: 9, used: 6, avgCn0: 31, strongestCn0: 44, weakestCn0: 18, accuracyM: 8, fixObtained: true, ttffMs: 12_000, reasons: [], ...o,
+});
+const savedGps = (snapshots: unknown[], version = 1) => ({ [GPS_KEY]: JSON.stringify({ state: { snapshots }, version }) });
+
+describe('gps store: loading saved data', () => {
+  it('starts empty and restores valid data newest first', () => {
+    expect(loadStores({}).gps.getState().snapshots).toEqual([]);
+    expect(loadStores(savedGps([gSnap(1), gSnap(3), gSnap(2)])).gps.getState().snapshots.map((s: GpsSnapshot) => s.id)).toEqual(['g3', 'g2', 'g1']);
+  });
+  it('survives corrupted storage without touching the other stores', () => {
+    for (const text of ['{not json', '[]', 'null', '{"state":5,"version":1}', '']) expect(loadStores({ [GPS_KEY]: text }).gps.getState().snapshots).toEqual([]);
+    const { settings, gps } = loadStores({ [GPS_KEY]: '{oops', 'andriodcheck-settings': JSON.stringify({ state: { themeMode: 'dark', designCapacityMah: null, unitSystem: 'decimal', refreshMs: 2000, temperatureUnit: 'celsius' }, version: 1 }) });
+    expect(gps.getState().snapshots).toEqual([]);
+    expect(settings.getState().themeMode).toBe('dark');
+  });
+  it('drops bad records, discards a wrong version, and never keeps coordinates even if they were saved', () => {
+    const list: GpsSnapshot[] = loadStores(savedGps([gSnap(2), 'x', null, { id: 'bad' }, gSnap(2), { ...gSnap(3), at: 'never' }, { ...gSnap(4), latitude: 12.9, longitude: 77.5, lat: 1, lng: 2, address: 'x' }])).gps.getState().snapshots;
+    expect(list.map(s => s.id)).toEqual(['g4', 'g2']);
+    expect(JSON.stringify(list)).not.toMatch(/latitude|longitude|"lat"|"lng"|address/i);
+    expect(loadStores(savedGps([gSnap(1)], 99)).gps.getState().snapshots).toEqual([]);
+  });
+  it('writes only to its own key, caps at the limit, and a refused snapshot causes no write', () => {
+    const { gps, written, writes } = loadStores({});
+    gps.getState().addSnapshot(gSnap(1));
+    expect(Object.keys(written)).toEqual([GPS_KEY]);
+    const n = writes.count;
+    expect(gps.getState().addSnapshot(gSnap(1)).added).toBe(false);
+    expect(writes.count).toBe(n);
+    for (let i = 2; i < GPS_HISTORY_LIMIT + 5; i++) gps.getState().addSnapshot(gSnap(i));
+    expect(gps.getState().snapshots).toHaveLength(GPS_HISTORY_LIMIT);
+    gps.getState().clearHistory();
+    expect(gps.getState().snapshots).toEqual([]);
   });
 });

@@ -216,7 +216,7 @@ describe('integration', () => {
   it('is listed as a tool', () => {
     const t = TOOLS.find(x => x.id === 'charging');
     expect(t).toMatchObject({ title: 'Charging analyzer' });
-    expect(TOOLS).toHaveLength(17);
+    expect(TOOLS).toHaveLength(18);
   });
 
   it('Dashboard has a compact charging card that reuses the existing reading and opens the analyzer', async () => {

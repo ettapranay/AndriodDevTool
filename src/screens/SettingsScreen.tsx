@@ -12,6 +12,7 @@ import { setChargingMonitoring } from '../hooks/useChargingTracker';
 import { useChargingStore } from '../store/chargingStore';
 import { useStorageStore } from '../store/storageStore';
 import { useNetworkStore } from '../store/networkStore';
+import { useGpsStore } from '../store/gpsStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTestStore } from '../store/testStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -57,6 +58,8 @@ export function SettingsScreen() {
   const clearStorage = useStorageStore(x => x.clearHistory);
   const networkCount = useNetworkStore(x => x.snapshots.length);
   const clearNetwork = useNetworkStore(x => x.clearHistory);
+  const gpsCount = useGpsStore(x => x.snapshots.length);
+  const clearGps = useGpsStore(x => x.clearHistory);
 
   // Android Back returns from About / Privacy to the settings list.
   useEffect(() => {
@@ -76,6 +79,11 @@ export function SettingsScreen() {
     Alert.alert('Clear charging history?', 'This erases every saved charging session on this phone. It cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: () => clearCharging() },
+    ]);
+  const confirmClearGps = () =>
+    Alert.alert('Clear GPS history?', 'This erases every saved GPS result on this phone. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: () => clearGps() },
     ]);
   const confirmClearNetwork = () =>
     Alert.alert('Clear network history?', 'This erases every saved network snapshot on this phone. It cannot be undone.', [
@@ -183,6 +191,17 @@ export function SettingsScreen() {
         </Text>
         <View style={{ marginTop: spacing.md }}>
           <Button label="Clear network history" variant="danger" onPress={confirmClearNetwork} disabled={networkCount === 0} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="GPS history">
+        <MetricRow label="Saved results" value={`${gpsCount} (newest 100 are kept)`} />
+        <Text style={[typography.label, styles.note, { color: t.textMuted }]}>
+          Results are saved only when you tap Save result to history after a GPS session you started. They hold satellite counts, signal strengths,
+          accuracy and timing, never your coordinates. Nothing is tracked, and nothing runs in the background.
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Clear GPS history" variant="danger" onPress={confirmClearGps} disabled={gpsCount === 0} />
         </View>
       </InfoCard>
 

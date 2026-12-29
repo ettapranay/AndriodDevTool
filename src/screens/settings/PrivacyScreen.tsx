@@ -22,7 +22,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Permissions, and when they are used',
     body: [
-      'Location: only if you tap Show next to the Wi-Fi name or access-point address on the Network tab. Android requires it before it shares those two values. Your location is never read or stored.',
+      'Location: used in two places, and only when you ask. (1) If you tap Show next to the Wi-Fi name or access-point address on the Network tab, Android requires it before it shares those two values. (2) If you tap Start in the GPS and GNSS analyzer, Android requires precise location before it shares satellite information. The app asks only at that moment, after explaining why, only for use while the app is open (never background location). Your latitude and longitude are never read by the app, stored or sent.',
       'Microphone: only when you press Start in the Microphone test or the Sound meter. The app measures loudness while the test is open. Audio is not recorded, saved or sent.',
       'Camera: only when you tap Allow camera in the Camera measure tool. It shows the live picture so you can place the measuring markers. The app never takes a photo, records video, or saves or sends any image, and the camera is switched off when you leave that screen or the app goes to the background.',
       'Physical activity: only if you open the step counter or step detector sensor.',
@@ -75,15 +75,25 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
+    title: 'GPS analyzer and GPS history',
+    body: [
+      'The GPS and GNSS analyzer shows what Android\'s location system reports about satellites: how many are in view and used, their constellation, signal strength (C/N0), elevation and azimuth, whether a new GPS location fix was obtained, an estimated accuracy in metres, and the time from your tap to the first new fix. It uses the GPS provider only, never a cached or network-based location.',
+      'It works only while you run a session. A session starts only when you tap Start, after you have read why location permission is needed and allowed it. The app listens for satellites and locations only while the session runs, and stops when you tap Stop, leave the screen, switch to another app, lose the permission, or after 10 minutes. There is no background service, no background location permission and no automatic tracking. The Dashboard card and Settings never turn it on.',
+      'Your coordinates (latitude, longitude, altitude) are deliberately never passed from the phone\'s location system into the app\'s screens, so they cannot be displayed, saved or sent. Nothing about your position is sent to any server.',
+      'GPS history saves a result only when you tap Save result to history after a session: the time, session length, satellites in view and used, average, strongest and weakest signal, accuracy, whether a fix was obtained and the time to first fix. It holds no coordinates, address, route or location trail. The newest 100 are kept in the same private storage as your settings, excluded from Android backups, never sent anywhere, and erased by Clear GPS history (in the analyzer or in Settings), by clearing the app data, or by uninstalling. "Reset settings and results" does not erase them.',
+      'Satellite readings vary by phone and surroundings, and some information may be unavailable. A reading that is missing is shown as unavailable with the reason, never guessed.',
+    ],
+  },
+  {
     title: 'Sharing',
     body: [
       'The app does not share your data with anyone: it sends no readings, history or personal information anywhere. The only network traffic is the test traffic described above, started by you.',
-      'It has no server, no backend and no cloud account of its own. Nothing is uploaded, synced or backed up to any cloud, and Android cloud backup and phone-to-phone transfer are switched off for this app. Your settings, test results, Morse history, Health history, charging history, storage history and network history exist only on this phone.',
+      'It has no server, no backend and no cloud account of its own. Nothing is uploaded, synced or backed up to any cloud, and Android cloud backup and phone-to-phone transfer are switched off for this app. Your settings, test results, Morse history, Health history, charging history, storage history, network history and GPS history exist only on this phone.',
     ],
   },
   {
     title: 'Changes',
-    body: ['If a future version changes any of this, this page will be updated first. Last updated: 29 December 2026 (added Health history, Charging history, Storage history and Network history, described the Morse history storage, and disclosed the Internet permission used only by the Network analyzer tests you start).'],
+    body: ['If a future version changes any of this, this page will be updated first. Last updated: 29 December 2026 (added Health history, Charging history, Storage history, Network history and GPS history, described the Morse history storage, disclosed the Internet permission used only by the Network analyzer tests you start, and explained the location use of the GPS analyzer).'],
   },
 ];
 

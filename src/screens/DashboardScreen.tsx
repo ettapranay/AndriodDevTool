@@ -23,6 +23,10 @@ import { HealthHistoryModal } from './HealthHistoryScreen';
 import { ChargingAnalyzerModal } from './tools/ChargingAnalyzerTool';
 import { StorageAnalyzerModal } from './tools/StorageAnalyzerTool';
 import { NetworkAnalyzerModal } from './tools/NetworkAnalyzerTool';
+import { GpsAnalyzerModal } from './tools/GpsAnalyzerTool';
+import { useLocationServices } from '../hooks/useGpsDiagnostics';
+import { recentSnapshot } from '../core/gpsHistory';
+import { useGpsStore } from '../store/gpsStore';
 import { useNetworkMonitor } from '../hooks/useNetworkMonitor';
 import { describeConnection, reachability, REACHABILITY_LABEL, SIGNAL_QUALITY_LABEL, wifiView } from '../core/networkAnalyzer';
 import { storageCardSummary } from '../core/storage';
@@ -45,6 +49,10 @@ export function DashboardScreen() {
   const [chargingOpen, setChargingOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
+  const [gpsOpen, setGpsOpen] = useState(false);
+  // One read of location-services state (no listener, no timer, no permission request).
+  const loc = useLocationServices(focused && !gpsOpen);
+  const gpsSnaps = useGpsStore(s => s.snapshots);
   // One local poller only: it pauses while the analyzer is open (the analyzer reads the connection itself).
   const net = useNetworkMonitor(Math.max(3000, refreshMs), focused && !networkOpen);
   const chargingMonitoring = useChargingStore(s => s.monitoring);
@@ -171,6 +179,25 @@ export function DashboardScreen() {
         </View>
       </InfoCard>
 
+      <InfoCard title="GPS status">
+        {(() => {
+          const recent = recentSnapshot(gpsSnaps, Date.now());
+          return (
+            <>
+              <Text style={[typography.body, { color: t.text }]}>{`Location services: ${!loc.read ? '...' : loc.status?.locationEnabled == null ? 'Unavailable' : loc.status.locationEnabled ? 'On' : 'Off'}`}</Text>
+              <Text style={[typography.label, { color: t.textMuted }]}>
+                {recent
+                  ? `Last diagnostic (${Math.max(1, Math.round((Date.now() - recent.at) / 60000))} min ago): ${recent.fixObtained ? 'fix obtained' : 'no fix'}, ${recent.inView ?? 'unknown'} ${recent.inView === 1 ? 'satellite' : 'satellites'} in view.`
+                  : 'No recent GPS diagnostic. Nothing is measured until you start one.'}
+              </Text>
+            </>
+          );
+        })()}
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Open GPS analyzer" variant="secondary" onPress={() => setGpsOpen(true)} />
+        </View>
+      </InfoCard>
+
       <View style={styles.row}>
         <Tile title="RAM">
           <RingGauge percent={status ? percent(ramUsed, status.totalRamBytes) : 0} />
@@ -247,6 +274,7 @@ export function DashboardScreen() {
     <ChargingAnalyzerModal visible={chargingOpen} onClose={() => setChargingOpen(false)} focused={focused} />
     <StorageAnalyzerModal visible={storageOpen} onClose={() => setStorageOpen(false)} focused={focused} />
     <NetworkAnalyzerModal visible={networkOpen} onClose={() => setNetworkOpen(false)} focused={focused} />
+    <GpsAnalyzerModal visible={gpsOpen} onClose={() => setGpsOpen(false)} focused={focused} />
     </Screen>
   );
 }

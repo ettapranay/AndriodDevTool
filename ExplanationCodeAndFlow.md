@@ -27,6 +27,7 @@ Everything here comes from the real project files. If something is not in the pr
     - [12.3 Charging Analyzer](#123-charging-analyzer)
     - [12.4 Storage Analyzer](#124-storage-analyzer)
     - [12.5 Network Analyzer](#125-network-analyzer)
+    - [12.6 GPS and GNSS Analyzer](#126-gps-and-gnss-analyzer)
 13. [Navigation and the left-side menu](#13-navigation-and-the-left-side-menu)
 14. [Live sensors: how streaming works](#14-live-sensors-how-streaming-works)
 15. [Hardware tests](#15-hardware-tests)
@@ -147,7 +148,7 @@ AndriodCheckRN/
 │       │   SensorDetailScreen.tsx, TestsScreen.tsx, ToolsScreen.tsx, SettingsScreen.tsx
 │       ├── hardware/         # CpuTab, BatteryTab, MemoryTab, NetworkTab, DisplayTab, CameraTab
 │       ├── tests/            # TestRunner + the 17 test screens
-│       ├── tools/            # ToolRunner + the 17 tools (morse/ holds the Morse code module; ChargingAnalyzerTool.tsx, StorageAnalyzerTool.tsx, NetworkAnalyzerTool.tsx)
+│       ├── tools/            # ToolRunner + the 18 tools (morse/ holds the Morse code module; ChargingAnalyzerTool.tsx, StorageAnalyzerTool.tsx, NetworkAnalyzerTool.tsx, GpsAnalyzerTool.tsx)
 │       └── settings/         # AboutScreen (kid guide), PrivacyScreen
 │
 └── android/app/src/main/java/com/pranay/androidcheck/
@@ -481,7 +482,7 @@ return () => { cancelled = true; stop(); sub.remove(); };   // cleanup
 
 ## 9. The native modules (the Kotlin helpers)
 
-There are **13 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
+There are **14 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
 
 | Module name | Kotlin folder | JS functions | Android things it asks | What you see in the app |
 |---|---|---|---|---|
@@ -492,6 +493,7 @@ There are **13 TurboModules** and **1 native view**. All are registered in `Main
 | `StorageInfo` | `storageinfo/` | `getStorageInfo` | `StatFs`, `StorageStatsManager` (device totals, and this app's own package only), `/proc/mounts` (file system type), this app's own folders as a fallback | Storage analyzer (see 12.4) |
 | `SensorInfo` | `sensorinfo/` | `getSensors`, `startSensor`, `stopSensor`, `stopAll` | `SensorManager` | Sensors tab, tests, tools |
 | `NetworkInfo` | `networkinfo/` | `getNetworkInfo`, `getWifiIdentity` | `ConnectivityManager`, `WifiManager`, `TelephonyManager` | Network tab, Network analyzer, Dashboard Network card |
+| `GnssAnalyzer` | `gnss/` | `getStatus`, `startSession`, `stopSession` (+ events `AndriodCheckGnss`) | `LocationManager`, `GnssStatus.Callback`, `LocationListener` (GPS provider only), permission checks | GPS and GNSS analyzer (only while a user-started session runs) |
 | `NetworkTest` | `nettest/` | `dnsTest`, `latencyTest`, `gatewayTest`, `downloadTest`, `uploadTest`, `cancelTests` | `Network.getAllByName`, `Network.socketFactory`, `InetAddress.isReachable`, `Network.openConnection` (all bound to the active network) | Network analyzer tests (user-started only; the only code that uses INTERNET) |
 | `DisplayInfo` | `displayinfo/` | `getDisplayInfo` | `DisplayManager`, `Settings.System` (brightness, timeout) | Display tab |
 | `CameraInfo` | `camerainfo/` | `getCameras` | `CameraManager` (Camera2 characteristics only) | Camera tab |
@@ -655,7 +657,7 @@ flowchart LR
     H --> H1["CPU"] & H2["Battery"] & H3["Memory"] & H4["Network"] & H5["Display"] & H6["Camera"]
     S --> S1["Sensor list"] --> S2["Sensor detail"]
     T --> T1["17 tests (full-screen)"]
-    TL --> TL1["17 tools (full-screen)"]
+    TL --> TL1["18 tools (full-screen)"]
     ST --> ST1["About guide"] & ST2["Privacy"]
 ```
 
@@ -1030,6 +1032,41 @@ The connection is read by `useNetworkMonitor` (every max(3 s, refresh interval))
 
 A short test to one server is not a guaranteed speed; TCP connect time is not download speed; Android may withhold RSSI, frequency or security; and the endpoints are third-party public services (Cloudflare) and may be blocked on some networks.
 
+### 12.6 GPS and GNSS Analyzer
+
+A tool (the 18th entry in **Tools**, so it is also in the left-side menu's Tools group automatically), a compact **GPS status** card on the Dashboard and a **GPS history** card in Settings. It is **not** a seventh tab. It adds **no new permission**: it uses the location permissions that were already declared, requests them only after the user taps Start, and never requests background location.
+
+#### Where the numbers come from
+
+The native module `GnssAnalyzer` (`gnss/GnssAnalyzerModule.kt`) has three calls:
+- `getStatus()` one read of permission, location-services and GPS-provider state. Registers nothing and needs no permission.
+- `startSession(id)` registers `GnssStatus.Callback` (satellites) and a `LocationListener` on the **GPS provider only** (1 s interval). It never reads a cached "last known" location, never uses network or fused location, and copies **no latitude, longitude or altitude** into any event. Events: `status` (satellite rows), `location` (accuracy, age, time since the session started, provider, mock flag) and `provider` (GPS provider on/off).
+- `stopSession()` unregisters both listeners; `invalidate()` does the same when the module is destroyed. At most one session exists. The module is looked up with `TurboModuleRegistry.get`, so a build without it shows "unavailable" instead of crashing.
+
+#### Session lifecycle (`hooks/useGpsDiagnostics.ts`)
+
+Opening the screen only makes one `getStatus()` read (again when the app returns to the foreground). **Start** shows an explanation, then asks for permission if needed (a denial shows an explanation and nothing else; a "never ask again" block offers Open app settings; the app never changes the setting itself), then starts the native session. The session stops on Stop, when the screen loses focus, when the app leaves the foreground, when permission is lost, on unmount, and by itself after 10 minutes. The only timer is a 1-second clock while a session runs. The Dashboard card does one read and registers nothing.
+
+#### Satellite data and signal (`core/gps.ts`)
+
+One entry per satellite (constellation + id), merging its frequencies (strongest C/N0, used if any frequency is used). Constellation codes map to GPS, SBAS, GLONASS, QZSS, BeiDou, Galileo, NavIC (IRNSS), Unknown, Other. A C/N0 of 0 or less is "not measured", never shown as 0. Elevation and azimuth must both be in range and not exactly 0/0 (Android's "unknown" value); a satellite without a real position is listed but never drawn. C/N0 bands (this app's own): Strong 40+ dB-Hz, Good 30 to 39, Fair 20 to 29, Weak below 20. C/N0 is not RSSI. The sky plot (`components/SkyPlot.tsx`, react-native-svg) puts the centre at 90 degrees elevation, the rim at the horizon and north at the top; used satellites are filled dots and merely visible ones are rings; labels that would overlap are hidden.
+
+#### Fix, accuracy and time to first fix
+
+A location counts as a **fresh fix** only if it came from the GPS provider, is not a mock location, and its own monotonic timestamp is not older than the moment Start was tapped. **TTFF** is that fix's timestamp minus the Start moment, set once from the first fresh fix. Cached or older locations can never set it. If no fresh fix arrives it shows "Unavailable – a fresh GNSS fix could not be verified." Caveat shown in the app: if another app was already using GPS the phone may start warm, so this is not a cold-start figure. Accuracy is Android's horizontal estimate (68% confidence radius): shown only when valid (above 0), and only for a fresh fix; bands small up to 10 m, moderate up to 30 m, large above.
+
+#### Diagnostics and insights
+
+Nine checks (permission, location services, GPS provider, GNSS status, satellites visible, satellites used, fix, accuracy, signal measurable), each Passed, Warning, Failed or Unavailable. Failed is used only for settings (permission or services off) and says so; waiting-type problems are warnings after 10, 20, 45 and 90 seconds, never failures, and no satellite is ever marked failed. Insights (`core/gpsInsights.ts`): permission needed, services off, provider unavailable, no GNSS information, no satellites, visible but no fix, low signal (average below 25 dB-Hz over at least 4 satellites), few satellites, good visibility, accuracy unavailable, poor accuracy (above 50 m), insufficient history. Each has evidence and limitations and none blames the hardware.
+
+#### History
+
+`andriodcheck-gps`: up to 100 results (newest first, at least 10 s apart), saved **only** when the user taps Save result to history: time, session length, in view, used, average/strongest/weakest C/N0, accuracy, fix obtained, TTFF and reasons for missing values. There is no field for latitude, longitude, address, route or trail, and the sanitizer drops any unknown field. Loading validates every record, rejects (not clamps) out-of-range numbers and discards a wrong store version. Charts (in view, used, average C/N0, accuracy) use `TrendChart` with a 7-day gap limit.
+
+#### Limits worth knowing
+
+Phones differ in which constellations and frequencies they report; indoors there is usually nothing; some phones withhold C/N0 or positions; a first fix can take minutes; and an accuracy estimate is not the true error.
+
 ## 13. Navigation and the left-side menu
 
 ### 13.1 Bottom tabs
@@ -1246,7 +1283,7 @@ If a phone lacks the hardware (for example no barometer), the test shows an "uns
 
 ## 16. Tools (compass, leveler, camera ruler, and more)
 
-17 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
+18 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
 
 | Tool | Uses | Notes |
 |---|---|---|
@@ -1396,7 +1433,7 @@ The hand key uses `keyDown` (loops a pure tone, vibrates, torch on) and `keyUp`.
 
 ### 17.1 What is stored
 
-There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **seven** key-value entries:
+There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **eight** key-value entries:
 
 | "Table" (storage key) | Saved by | What it holds |
 |---|---|---|
@@ -1407,6 +1444,7 @@ There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_s
 | `andriodcheck-charging` | `chargingStore.ts` | `monitoring` (default `false`), `sessions` (the newest 100 charging sessions), `active` (the running session, saved only while monitoring is on); see [Part 12.3](#123-charging-analyzer) |
 | `andriodcheck-storage` | `storageStore.ts` | `snapshots`: the newest 100 storage snapshots (see [Part 12.4](#124-storage-analyzer)) |
 | `andriodcheck-network` | `networkStore.ts` | `snapshots`: the newest 100 network snapshots (see [Part 12.5](#125-network-analyzer)) |
+| `andriodcheck-gps` | `gpsStore.ts` | `snapshots`: the newest 100 GPS diagnostic results, measurements only, never coordinates (see [Part 12.6](#126-gps-and-gnss-analyzer)) |
 
 Each is stored as one JSON text. There are no relations, joins or foreign keys, because there is nothing to join.
 
@@ -1514,7 +1552,7 @@ themeMode: r.themeMode === 'light' || r.themeMode === 'dark' || r.themeMode === 
 getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return null; } },
 ```
 
-**Privacy facts:** the file is private to the app, **not backed up** (`allowBackup="false"`, and the data-extraction rules exclude shared preferences from cloud backup and phone-to-phone transfer), removed on uninstall or "Clear data", and nothing is ever sent anywhere. Which button erases what: *Reset settings and results* (Settings) erases settings and hardware-test results; *Clear history* in the Morse Learn tab erases the Morse practice results; *Clear history* in Health history erases the snapshots; *Clear charging history* (Charging analyzer or Settings) erases the charging sessions; *Clear storage history* (Storage analyzer or Settings) erases the storage snapshots; *Clear network history* (Network analyzer or Settings) erases the network snapshots. Each leaves the others alone.
+**Privacy facts:** the file is private to the app, **not backed up** (`allowBackup="false"`, and the data-extraction rules exclude shared preferences from cloud backup and phone-to-phone transfer), removed on uninstall or "Clear data", and nothing is ever sent anywhere. Which button erases what: *Reset settings and results* (Settings) erases settings and hardware-test results; *Clear history* in the Morse Learn tab erases the Morse practice results; *Clear history* in Health history erases the snapshots; *Clear charging history* (Charging analyzer or Settings) erases the charging sessions; *Clear storage history* (Storage analyzer or Settings) erases the storage snapshots; *Clear network history* (Network analyzer or Settings) erases the network snapshots; *Clear GPS history* (GPS analyzer or Settings) erases the GPS results. Each leaves the others alone.
 
 ---
 
@@ -1527,7 +1565,7 @@ getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return
 | `ACCESS_NETWORK_STATE` | Know what kind of connection is active (reads state only). |
 | `ACCESS_WIFI_STATE` | Wi-Fi link details (speed, frequency). |
 | `INTERNET` | **Only** for the Network analyzer tests the user starts and confirms (DNS lookup, latency, speed test). Added in Phase L; before it the release app had no internet permission. No test starts by itself and nothing uses it in the background. |
-| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | **Only** so Android lets the app read the Wi-Fi name. The app does not use your location. Asked when needed. |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | (1) So Android lets the app read the Wi-Fi name when you tap Show. (2) For the GPS and GNSS analyzer: precise location is required for GNSS satellite data, asked only when you tap Start, with an explanation first. Foreground only; **no background location permission exists**. Latitude and longitude are never read by the app. No permission was added in Phase M (these two were already declared). |
 | `ACTIVITY_RECOGNITION` | The step counter sensor (runtime permission). |
 | `VIBRATE` | The vibration test and Morse vibration. |
 | `CAMERA` | Camera measure tool (runtime permission). |
@@ -1609,7 +1647,7 @@ If the TypeScript spec and the Kotlin class disagree, the build fails. This is a
 
 ## 20. Tests that check the code
 
-Run with `npm test`. There are **36 test files with 784 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+Run with `npm test`. There are **40 test files with 861 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
 
 | File | Checks |
 |---|---|

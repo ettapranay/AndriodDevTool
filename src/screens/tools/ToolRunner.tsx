@@ -8,6 +8,7 @@ import { LevelerTool } from './LevelerTool';
 import { ChargingAnalyzerTool } from './ChargingAnalyzerTool';
 import { StorageAnalyzerTool } from './StorageAnalyzerTool';
 import { NetworkAnalyzerTool } from './NetworkAnalyzerTool';
+import { GpsAnalyzerTool } from './GpsAnalyzerTool';
 import { MorseTool } from './morse/MorseTool';
 import { AltimeterTool, GForceTool, LightMeterTool, MetalDetectorTool, PedometerTool, SlopeMeterTool, SoundMeterTool } from './SensorTools';
 
@@ -28,7 +29,8 @@ export type ToolId =
   | 'morse'
   | 'charging'
   | 'storage'
-  | 'network';
+  | 'network'
+  | 'gps';
 
 const COMPONENTS: Record<ToolId, React.ComponentType<{ onClose: () => void }>> = {
   compass: CompassTool,
@@ -48,6 +50,7 @@ const COMPONENTS: Record<ToolId, React.ComponentType<{ onClose: () => void }>> =
   charging: ChargingAnalyzerTool,
   storage: StorageAnalyzerTool,
   network: NetworkAnalyzerTool,
+  gps: GpsAnalyzerTool,
 };
 
 /** Opens one tool full-screen over the tab bar. Back button / gesture closes it. */
