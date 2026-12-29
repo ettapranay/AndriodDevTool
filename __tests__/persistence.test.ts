@@ -4,7 +4,7 @@ import { buildSnapshot, HEALTH_LIMIT, HealthSnapshot } from '../src/core/health'
 function loadStores(saved: Record<string, string | null>) {
   const written: Record<string, string> = {};
   const writes = { count: 0 };
-  let stores!: { settings: any; tests: any; health: any; charging: any; storage: any; network: any; gps: any };
+  let stores!: { settings: any; tests: any; health: any; charging: any; storage: any; network: any; gps: any; bluetooth: any };
   jest.isolateModules(() => {
     jest.doMock('../src/native/appStorage', () => ({
       appStorage: {
@@ -24,6 +24,7 @@ function loadStores(saved: Record<string, string | null>) {
       storage: require('../src/store/storageStore').useStorageStore,
       network: require('../src/store/networkStore').useNetworkStore,
       gps: require('../src/store/gpsStore').useGpsStore,
+      bluetooth: require('../src/store/bluetoothStore').useBluetoothStore,
     };
   });
   return { ...stores, written, writes };
@@ -613,5 +614,48 @@ describe('gps store: loading saved data', () => {
     expect(gps.getState().snapshots).toHaveLength(GPS_HISTORY_LIMIT);
     gps.getState().clearHistory();
     expect(gps.getState().snapshots).toEqual([]);
+  });
+});
+
+// ---- Bluetooth history ----------------------------------------------------------------------------------------
+import { BLUETOOTH_HISTORY_LIMIT, BluetoothSnapshot } from '../src/core/bluetoothHistory';
+
+const BT_KEY = 'andriodcheck-bluetooth';
+const CHECKS = { hardware: 'passed', adapter: 'passed', enabled: 'passed', ble: 'passed', bleCapability: 'passed', permission: 'notTested', bonded: 'notTested', scan: 'notTested' };
+const CAPS = { central: true, peripheral: true, multipleAdvertisement: true, extendedAdvertising: true, periodicAdvertising: true, le2mPhy: true, leCodedPhy: false, offloadedFiltering: true };
+const bSnap = (i: number, o: Record<string, unknown> = {}) => ({
+  id: `b${i}`, at: T0 + i * MIN, sdk: 35, featureBluetooth: true, featureBle: true, adapterPresent: true, state: i % 2 ? 'on' : 'off', capabilities: CAPS, checks: CHECKS, ...o,
+});
+const savedBt = (snapshots: unknown[], version = 1) => ({ [BT_KEY]: JSON.stringify({ state: { snapshots }, version }) });
+
+describe('bluetooth store: loading saved data', () => {
+  it('starts empty and restores valid data newest first', () => {
+    expect(loadStores({}).bluetooth.getState().snapshots).toEqual([]);
+    expect(loadStores(savedBt([bSnap(1), bSnap(3), bSnap(2)])).bluetooth.getState().snapshots.map((s: BluetoothSnapshot) => s.id)).toEqual(['b3', 'b2', 'b1']);
+  });
+  it('survives corrupted storage without touching the other stores', () => {
+    for (const text of ['{not json', '[]', 'null', '{"state":5,"version":1}', '']) expect(loadStores({ [BT_KEY]: text }).bluetooth.getState().snapshots).toEqual([]);
+    const { settings, bluetooth } = loadStores({ [BT_KEY]: '{oops', 'andriodcheck-settings': JSON.stringify({ state: { themeMode: 'dark', designCapacityMah: null, unitSystem: 'decimal', refreshMs: 2000, temperatureUnit: 'celsius' }, version: 1 }) });
+    expect(bluetooth.getState().snapshots).toEqual([]);
+    expect(settings.getState().themeMode).toBe('dark');
+  });
+  it('drops bad records, discards a wrong version, and never keeps addresses or names even if they were saved', () => {
+    const list: BluetoothSnapshot[] = loadStores(savedBt([bSnap(2), 'x', null, { id: 'bad' }, bSnap(2), { ...bSnap(3), at: 'never' }, { ...bSnap(5), state: 'exploded' }, { ...bSnap(6), checks: { hardware: 'passed' } }, { ...bSnap(4), address: 'AA:BB:CC:DD:EE:FF', mac: 'x', deviceName: 'My Buds', devices: [{ name: 'Buds' }] }])).bluetooth.getState().snapshots;
+    expect(list.map(s => s.id)).toEqual(['b4', 'b2']);
+    expect(JSON.stringify(list)).not.toMatch(/AA:BB|mac|deviceName|My Buds|Buds|address|devices/i);
+    expect(loadStores(savedBt([bSnap(1)], 99)).bluetooth.getState().snapshots).toEqual([]);
+  });
+  it('writes only to its own key, caps at the limit, refuses unchanged and duplicate results, and clears', () => {
+    const { bluetooth, written, writes } = loadStores({});
+    bluetooth.getState().addSnapshot(bSnap(1));
+    expect(Object.keys(written)).toEqual([BT_KEY]);
+    const n = writes.count;
+    expect(bluetooth.getState().addSnapshot(bSnap(1)).added).toBe(false);
+    expect(bluetooth.getState().addSnapshot(bSnap(3, { id: 'same-state' })).added).toBe(false); // same state as the newest: nothing changed
+    expect(writes.count).toBe(n);
+    for (let i = 2; i < BLUETOOTH_HISTORY_LIMIT + 5; i++) bluetooth.getState().addSnapshot(bSnap(i));
+    expect(bluetooth.getState().snapshots).toHaveLength(BLUETOOTH_HISTORY_LIMIT);
+    bluetooth.getState().clearHistory();
+    expect(bluetooth.getState().snapshots).toEqual([]);
   });
 });

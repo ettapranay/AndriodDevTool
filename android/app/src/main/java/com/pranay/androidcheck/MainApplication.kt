@@ -24,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
           add(com.pranay.androidcheck.networkinfo.NetworkInfoPackage())
           add(com.pranay.androidcheck.nettest.NetworkTestPackage())
           add(com.pranay.androidcheck.gnss.GnssAnalyzerPackage())
+          add(com.pranay.androidcheck.bluetooth.BluetoothInfoPackage())
           add(com.pranay.androidcheck.displayinfo.DisplayInfoPackage())
           add(com.pranay.androidcheck.camerainfo.CameraInfoPackage())
           add(com.pranay.androidcheck.hwtest.HardwareTestPackage())

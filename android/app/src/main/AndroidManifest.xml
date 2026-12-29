@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Used ONLY by the Network analyzer tests the user starts (DNS, latency, speed). Nothing connects by itself, and there is no background network use. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Runtime-only, and only when the user taps "Show" for the Wi-Fi name / access-point address. -->
+    <!-- Runtime-only: when the user taps "Show" for the Wi-Fi name / access-point address, when a GPS session is started, and on Android 11 and older only when a Bluetooth scan is started. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Android requires approximate location to be declared alongside precise location. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -16,6 +16,16 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- Bluetooth analyzer. Android 12+: "Nearby devices", asked at runtime and only when you tap Show paired devices (CONNECT) or Start scan (SCAN).
+         neverForLocation: the scan is not used to work out where you are, so no location permission is needed on Android 12+. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <!-- Android 11 and older only: the old install-time Bluetooth permissions. A scan there also needs the location permission above, asked only when you tap Start scan. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- Not required, so the app still installs on a phone without Bluetooth. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- Runtime-only, asked when the user starts the Microphone test. Audio is never recorded or sent. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 

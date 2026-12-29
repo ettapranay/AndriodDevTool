@@ -28,6 +28,7 @@ Everything here comes from the real project files. If something is not in the pr
     - [12.4 Storage Analyzer](#124-storage-analyzer)
     - [12.5 Network Analyzer](#125-network-analyzer)
     - [12.6 GPS and GNSS Analyzer](#126-gps-and-gnss-analyzer)
+    - [12.7 Bluetooth Analyzer](#127-bluetooth-analyzer)
 13. [Navigation and the left-side menu](#13-navigation-and-the-left-side-menu)
 14. [Live sensors: how streaming works](#14-live-sensors-how-streaming-works)
 15. [Hardware tests](#15-hardware-tests)
@@ -148,7 +149,7 @@ AndriodCheckRN/
 │       │   SensorDetailScreen.tsx, TestsScreen.tsx, ToolsScreen.tsx, SettingsScreen.tsx
 │       ├── hardware/         # CpuTab, BatteryTab, MemoryTab, NetworkTab, DisplayTab, CameraTab
 │       ├── tests/            # TestRunner + the 17 test screens
-│       ├── tools/            # ToolRunner + the 18 tools (morse/ holds the Morse code module; ChargingAnalyzerTool.tsx, StorageAnalyzerTool.tsx, NetworkAnalyzerTool.tsx, GpsAnalyzerTool.tsx)
+│       ├── tools/            # ToolRunner + the 19 tools (morse/ holds the Morse code module; ChargingAnalyzerTool.tsx, StorageAnalyzerTool.tsx, NetworkAnalyzerTool.tsx, GpsAnalyzerTool.tsx)
 │       └── settings/         # AboutScreen (kid guide), PrivacyScreen
 │
 └── android/app/src/main/java/com/pranay/androidcheck/
@@ -482,7 +483,7 @@ return () => { cancelled = true; stop(); sub.remove(); };   // cleanup
 
 ## 9. The native modules (the Kotlin helpers)
 
-There are **14 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
+There are **15 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
 
 | Module name | Kotlin folder | JS functions | Android things it asks | What you see in the app |
 |---|---|---|---|---|
@@ -494,6 +495,7 @@ There are **14 TurboModules** and **1 native view**. All are registered in `Main
 | `SensorInfo` | `sensorinfo/` | `getSensors`, `startSensor`, `stopSensor`, `stopAll` | `SensorManager` | Sensors tab, tests, tools |
 | `NetworkInfo` | `networkinfo/` | `getNetworkInfo`, `getWifiIdentity` | `ConnectivityManager`, `WifiManager`, `TelephonyManager` | Network tab, Network analyzer, Dashboard Network card |
 | `GnssAnalyzer` | `gnss/` | `getStatus`, `startSession`, `stopSession` (+ events `AndriodCheckGnss`) | `LocationManager`, `GnssStatus.Callback`, `LocationListener` (GPS provider only), permission checks | GPS and GNSS analyzer (only while a user-started session runs) |
+| `BluetoothInfo` | `bluetooth/` | `getStatus`, `getBondedDevices`, `startScan`, `stopScan` (+ events `AndriodCheckBluetooth`) | `BluetoothManager`, `BluetoothAdapter`, `BluetoothDevice`, `BluetoothLeScanner`, `ScanCallback`, A2DP/Headset profile proxies, `PackageManager` feature flags; permissions checked with `checkSelfPermission` |
 | `NetworkTest` | `nettest/` | `dnsTest`, `latencyTest`, `gatewayTest`, `downloadTest`, `uploadTest`, `cancelTests` | `Network.getAllByName`, `Network.socketFactory`, `InetAddress.isReachable`, `Network.openConnection` (all bound to the active network) | Network analyzer tests (user-started only; the only code that uses INTERNET) |
 | `DisplayInfo` | `displayinfo/` | `getDisplayInfo` | `DisplayManager`, `Settings.System` (brightness, timeout) | Display tab |
 | `CameraInfo` | `camerainfo/` | `getCameras` | `CameraManager` (Camera2 characteristics only) | Camera tab |
@@ -657,7 +659,7 @@ flowchart LR
     H --> H1["CPU"] & H2["Battery"] & H3["Memory"] & H4["Network"] & H5["Display"] & H6["Camera"]
     S --> S1["Sensor list"] --> S2["Sensor detail"]
     T --> T1["17 tests (full-screen)"]
-    TL --> TL1["18 tools (full-screen)"]
+    TL --> TL1["19 tools (full-screen)"]
     ST --> ST1["About guide"] & ST2["Privacy"]
 ```
 
@@ -1067,6 +1069,52 @@ Nine checks (permission, location services, GPS provider, GNSS status, satellite
 
 Phones differ in which constellations and frequencies they report; indoors there is usually nothing; some phones withhold C/N0 or positions; a first fix can take minutes; and an accuracy estimate is not the true error.
 
+### 12.7 Bluetooth Analyzer
+
+A tool (the 19th and last entry in **Tools**, so it is also in the left-side menu's Tools group automatically), a compact **Bluetooth status** card on the Dashboard and a **Bluetooth history** card in Settings. It is **not** a seventh tab.
+
+#### What it shows
+
+- **Overview:** hardware (the `android.hardware.bluetooth` feature flag), adapter present, adapter state (On / Off / Turning on / Turning off / Unavailable / Unknown), Android API level, and the last saved diagnostic. The phone's Bluetooth **name** is deliberately not shown (it can identify the owner), and the Bluetooth **version and chipset** are shown as unavailable, because Android does not expose them to apps.
+- **Capabilities:** Classic Bluetooth and Low Energy (feature flags), then BLE central, BLE peripheral, multiple advertisements, extended advertising, periodic advertising, LE 2M PHY, LE Coded PHY and offloaded scan filtering, each read from the real adapter API (`bluetoothLeScanner`, `bluetoothLeAdvertiser`, `isMultipleAdvertisementSupported`, `isLeExtendedAdvertisingSupported`, `isLePeriodicAdvertisingSupported`, `isLe2MPhySupported`, `isLeCodedPhySupported`, `isOffloadedFilteringSupported`).
+- **Paired devices** (optional), **Diagnostics** (8 checks), **Nearby BLE scan** (optional), **History** and **Insights**.
+
+Every row is exactly one of: Available, Unavailable, Unsupported, Permission required, Bluetooth off, Not measured, Error, and it always carries a word as well as a colour.
+
+#### The "off" trap
+
+Android answers `false` to most capability questions while Bluetooth is off. If the app believed that, a phone with Bluetooth off would look as if it had no 2M PHY, no advertising and so on. So the native module reports every capability as `null` (not measured) unless the adapter state is On, and `capabilityReading()` shows `null` as "Not measured: Bluetooth is off". A capability is shown as unsupported only when Android said false **while Bluetooth was on**, or when the phone does not declare Low Energy at all. The saved history stores them the same way.
+
+#### Paired devices (`getBondedDevices`)
+
+Only when the user taps Show paired devices. On Android 12+ it needs `BLUETOOTH_CONNECT`; the app explains first, asks for that one permission only, and a refusal or "never ask again" is handled (Open app settings). With Bluetooth off the list is not read at all and the screen says so. Each device shows name (or "Name unavailable"), Paired / Pairing in progress, category (from the Bluetooth class) and type (Classic / Low Energy / Dual). **A bonded device is not called connected.** The module asks the A2DP and Headset profiles which devices they have connected right now (the proxies are closed again and a 2 second limit guarantees an answer). "Connected (audio)" is shown only if a profile listed the device; "Not connected to audio" only if a profile really answered; otherwise "Unavailable". Other connection types are not checked, and the screen says so. Names live in memory on the screen only. **No MAC address is ever sent to JavaScript or stored.**
+
+#### BLE scan (`startScan` / `stopScan`)
+
+Only when the user taps Start scan, after an explanation. Permissions: Android 12+ `BLUETOOTH_SCAN` (declared `neverForLocation`, so no location); Android 11 and older the location permission (Android requires it there; the app asks only at that moment, explains it, and never reads the location) plus location services on. The scan uses `SCAN_MODE_BALANCED` and **no filters**, and runs for at most 30 seconds. Results are collected natively and sent to JavaScript twice a second as one batch: name (from the advertisement, so `BLUETOOTH_CONNECT` is not needed), RSSI, connectable flag, advertised TX power and the number of advertised services. Devices are told apart by a small per-scan number; the address is used as a map key inside Kotlin only and dropped when the scan ends. Nothing is saved, nothing is connected or paired, and nothing is sent anywhere.
+
+The scan ends on: Stop, the 30 second limit (checked in JavaScript and, as a backup, natively), leaving the screen, the app leaving the foreground, unmounting, Bluetooth turning off or the permission being removed (both noticed by the native 500 ms flush tick, without a broadcast receiver), an Android `onScanFailed` code (shown in words), and `invalidate()` when the module is destroyed. Each of these calls `stopScan` on the real scanner and removes the event listener. The app never switches Bluetooth on, so a scan with Bluetooth off just tells the user to switch it on.
+
+#### Diagnostics (`core/bluetooth.ts: btChecks`)
+
+Eight checks: hardware, adapter, enabled, BLE support, BLE capabilities, permissions, paired-device access and scan. Results are Passed, Warning, Failed, Unavailable or Not tested, each with the reason. Run diagnostic reads state once and asks for nothing; before it everything is Not tested. **Failed** is used only when the phone itself reports the thing is absent (no Bluetooth feature, no adapter although declared, no Low Energy, no LE scanner, an Android scan error code). Bluetooth switched off, a refused permission, location off (old Android) and "nothing nearby" are warnings, unavailable or not tested, never failures. A scan counts as Passed only when it ran without an Android error for at least 3 seconds (or found something).
+
+#### Insights (`core/bluetoothInsights.ts`)
+
+Hardware unavailable, Bluetooth disabled, Bluetooth on and available, BLE unsupported, permission unavailable, paired-device information unavailable, scan unavailable, no devices discovered, state changed since the last saved diagnostic, diagnostic completed, and "not enough information". Each gives its evidence and its limits. None says Bluetooth is defective.
+
+#### History
+
+`andriodcheck-bluetooth`: up to 100 records (newest first), saved **only** when the user taps Save result to history after Run diagnostic: time, Android API level, hardware flags, adapter state, the eight capability results (true / false / null) and the eight check results. **No device names, no addresses, no scan results.** A record identical to the newest (ignoring id and time) is refused as "unchanged", so repeated saves do not fill the history; a change (for example Bluetooth switched off) is saved. Loading validates every record, rejects (does not clamp) bad ones, drops unknown fields (so an address saved by a bug or a tampered file would be removed), and discards a wrong version. Clear Bluetooth history asks for confirmation (in the analyzer and in Settings). "Reset settings and results" does not touch it.
+
+#### Files
+
+`NativeBluetoothInfo.ts` (codegen spec) and `bluetoothInfo.ts` (typed wrappers that never throw) in `src/native/`; `bluetooth/BluetoothInfoModule.kt` and `BluetoothInfoPackage.kt`; `core/bluetooth.ts`, `bluetoothHistory.ts`, `bluetoothInsights.ts`; `store/bluetoothStore.ts`; `hooks/useBluetoothDiagnostics.ts` (also `useBluetoothStatus` for the Dashboard: one read, no listener, no timer); `screens/tools/BluetoothAnalyzerTool.tsx` (+ `BluetoothAnalyzerModal`).
+
+#### Limits worth knowing
+
+Phones differ in what they report. `neverForLocation` means some beacon-type advertisements may be filtered out by Android on 12+. A device that does not advertise (or advertises rarely) will not appear. RSSI is a rough, noisy guide to distance. Connection state is audio-only. Bluetooth version, chipset, and the phone's own Bluetooth name are not read. A scan cannot test the Bluetooth radio's range or speed.
+
 ## 13. Navigation and the left-side menu
 
 ### 13.1 Bottom tabs
@@ -1283,7 +1331,7 @@ If a phone lacks the hardware (for example no barometer), the test shows an "uns
 
 ## 16. Tools (compass, leveler, camera ruler, and more)
 
-18 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
+19 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
 
 | Tool | Uses | Notes |
 |---|---|---|
@@ -1433,7 +1481,7 @@ The hand key uses `keyDown` (loops a pure tone, vibrates, torch on) and `keyUp`.
 
 ### 17.1 What is stored
 
-There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **eight** key-value entries:
+There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **nine** key-value entries:
 
 | "Table" (storage key) | Saved by | What it holds |
 |---|---|---|
@@ -1444,6 +1492,7 @@ There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_s
 | `andriodcheck-charging` | `chargingStore.ts` | `monitoring` (default `false`), `sessions` (the newest 100 charging sessions), `active` (the running session, saved only while monitoring is on); see [Part 12.3](#123-charging-analyzer) |
 | `andriodcheck-storage` | `storageStore.ts` | `snapshots`: the newest 100 storage snapshots (see [Part 12.4](#124-storage-analyzer)) |
 | `andriodcheck-network` | `networkStore.ts` | `snapshots`: the newest 100 network snapshots (see [Part 12.5](#125-network-analyzer)) |
+| `andriodcheck-bluetooth` | `bluetoothStore.ts` | `snapshots`: the newest 100 Bluetooth diagnostic results (adapter state, capability results, check results), never device names, addresses or scan results (see [Part 12.7](#127-bluetooth-analyzer)) |
 | `andriodcheck-gps` | `gpsStore.ts` | `snapshots`: the newest 100 GPS diagnostic results, measurements only, never coordinates (see [Part 12.6](#126-gps-and-gnss-analyzer)) |
 
 Each is stored as one JSON text. There are no relations, joins or foreign keys, because there is nothing to join.
@@ -1565,13 +1614,17 @@ getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return
 | `ACCESS_NETWORK_STATE` | Know what kind of connection is active (reads state only). |
 | `ACCESS_WIFI_STATE` | Wi-Fi link details (speed, frequency). |
 | `INTERNET` | **Only** for the Network analyzer tests the user starts and confirms (DNS lookup, latency, speed test). Added in Phase L; before it the release app had no internet permission. No test starts by itself and nothing uses it in the background. |
-| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | (1) So Android lets the app read the Wi-Fi name when you tap Show. (2) For the GPS and GNSS analyzer: precise location is required for GNSS satellite data, asked only when you tap Start, with an explanation first. Foreground only; **no background location permission exists**. Latitude and longitude are never read by the app. No permission was added in Phase M (these two were already declared). |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | (1) So Android lets the app read the Wi-Fi name when you tap Show. (3) On Android 11 and older only, for the Bluetooth scan (Android requires it there). (2) For the GPS and GNSS analyzer: precise location is required for GNSS satellite data, asked only when you tap Start, with an explanation first. Foreground only; **no background location permission exists**. Latitude and longitude are never read by the app. No permission was added in Phase M (these two were already declared). |
+| `BLUETOOTH_CONNECT` (Android 12+) | Bluetooth analyzer: reading the paired-device list. Runtime ("Nearby devices"), asked only when you tap Show paired devices, after an explanation. |
+| `BLUETOOTH_SCAN` with `neverForLocation` (Android 12+) | Bluetooth analyzer: the optional nearby BLE scan. Runtime ("Nearby devices"), asked only when you tap Start scan, after an explanation. `neverForLocation` declares that the scan is not used to find your location, so **no location permission is needed on Android 12 and newer**. |
+| `BLUETOOTH`, `BLUETOOTH_ADMIN` (`maxSdkVersion=30`) | Android 11 and older only: the old install-time Bluetooth permissions. On those versions a scan also needs the location permission above, asked only when you tap Start scan. |
 | `ACTIVITY_RECOGNITION` | The step counter sensor (runtime permission). |
 | `VIBRATE` | The vibration test and Morse vibration. |
 | `CAMERA` | Camera measure tool (runtime permission). |
 | `RECORD_AUDIO` | Microphone test and sound meter (runtime). Audio is reduced to a loudness number in memory. |
 
 - **INTERNET** is now in the main manifest for the Network analyzer tests (see above). The debug build also had it before, for the development server. No location, nearby-device or background permission was added.
+- Bluetooth hardware and Low Energy are declared `required="false"`, so a phone without Bluetooth can still install the app. No background Bluetooth permission and no location permission for Bluetooth on Android 12+ were added.
 - Camera features are marked `required="false"`, so phones without a camera can still install the app.
 
 ### 18.2 What the app deliberately avoids
@@ -1647,7 +1700,7 @@ If the TypeScript spec and the Kotlin class disagree, the build fails. This is a
 
 ## 20. Tests that check the code
 
-Run with `npm test`. There are **40 test files with 861 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+Run with `npm test`. There are **43 test files with 960 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
 
 | File | Checks |
 |---|---|

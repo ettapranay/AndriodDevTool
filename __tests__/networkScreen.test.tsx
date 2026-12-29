@@ -321,8 +321,8 @@ describe('Network history, charts, clearing', () => {
 });
 
 describe('integration', () => {
-  it('is the 17th tool, and the list now has 18 entries, with no extra tab', () => {
-    expect(TOOLS).toHaveLength(18);
+  it('is the 17th tool, and the list now has 19 entries, with no extra tab', () => {
+    expect(TOOLS).toHaveLength(19);
     expect(TOOLS.some(t => t.id === 'network' && t.title === 'Network analyzer')).toBe(true);
   });
   it('Dashboard has a compact Network status card that reuses the local reading and opens the analyzer', async () => {

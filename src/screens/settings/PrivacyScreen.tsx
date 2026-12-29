@@ -23,6 +23,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: 'Permissions, and when they are used',
     body: [
       'Location: used in two places, and only when you ask. (1) If you tap Show next to the Wi-Fi name or access-point address on the Network tab, Android requires it before it shares those two values. (2) If you tap Start in the GPS and GNSS analyzer, Android requires precise location before it shares satellite information. The app asks only at that moment, after explaining why, only for use while the app is open (never background location). Your latitude and longitude are never read by the app, stored or sent.',
+      'Nearby devices (Bluetooth): only in the Bluetooth analyzer, and only when you ask. Tap Show paired devices and, on Android 12 and newer, Android asks for "Nearby devices" (the Bluetooth connect permission) so it can list your paired devices. Tap Start scan and Android asks for "Nearby devices" (the Bluetooth scan permission) so the phone can listen for nearby Bluetooth devices. The app declares that this scan is not used to find your location, so it does not need location on Android 12 and newer. On Android 11 and older only, Android requires the location permission for any Bluetooth scan: the app then asks for it when you tap Start scan, uses it only for that scan, and never reads your location. The app never switches Bluetooth on or off, never pairs, never connects, and has no background Bluetooth permission.',
       'Microphone: only when you press Start in the Microphone test or the Sound meter. The app measures loudness while the test is open. Audio is not recorded, saved or sent.',
       'Camera: only when you tap Allow camera in the Camera measure tool. It shows the live picture so you can place the measuring markers. The app never takes a photo, records video, or saves or sends any image, and the camera is switched off when you leave that screen or the app goes to the background.',
       'Physical activity: only if you open the step counter or step detector sensor.',
@@ -85,15 +86,25 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
+    title: 'Bluetooth analyzer and Bluetooth history',
+    body: [
+      'The Bluetooth analyzer shows what Android reports about Bluetooth: whether the phone declares Bluetooth and Bluetooth Low Energy, whether the adapter is on or off, and which Low Energy capabilities the phone supports (central, peripheral, multiple and extended advertising, 2M and Coded PHY and so on). When Bluetooth is off Android cannot answer most capability questions, so they are shown as not measured, never as unsupported. The Bluetooth version and chipset are not exposed to apps, so they are shown as unavailable. The Bluetooth name of your phone is deliberately not shown.',
+      'Paired devices are listed only when you tap Show paired devices. The list shows each device\'s name, whether it is paired, its type and category, and whether it is connected for audio. The names are held in memory on this screen only: they are not saved, not sent anywhere, and no hardware address is read. A paired device is shown as connected only when Android\'s audio connection says so; otherwise the app says it cannot tell.',
+      'The nearby scan starts only when you tap Start scan, after you have read what it does and allowed the permission. It lists nearby devices that advertise over Bluetooth Low Energy, with the name they advertise, their signal strength and a few advertisement facts. It runs for at most 30 seconds and stops when you tap Stop, leave the screen, switch to another app, lose the permission, or switch Bluetooth off. The results exist only in memory while the screen is open. They are never saved or sent, the app does not read the hardware address of any device, and it never connects to or pairs with anything. There is no background scanning.',
+      'Bluetooth history saves a result only when you tap Save result to history after running a diagnostic: the time, the Android version number, the adapter state, the capability results and the result of each of the eight checks. It holds no device names, no hardware addresses, no scan results and no identifiers, and a result identical to the newest one is not saved again. The newest 100 are kept in the same private storage as your settings, excluded from Android backups, never sent anywhere, and erased by Clear Bluetooth history (in the analyzer or in Settings), by clearing the app data, or by uninstalling. "Reset settings and results" does not erase them.',
+      'Bluetooth readings depend on the phone and on Android, and some information may be unavailable. A missing reading is shown with the reason, never guessed, and the app never says your Bluetooth is faulty because it is switched off, a permission is refused or nothing is nearby.',
+    ],
+  },
+  {
     title: 'Sharing',
     body: [
       'The app does not share your data with anyone: it sends no readings, history or personal information anywhere. The only network traffic is the test traffic described above, started by you.',
-      'It has no server, no backend and no cloud account of its own. Nothing is uploaded, synced or backed up to any cloud, and Android cloud backup and phone-to-phone transfer are switched off for this app. Your settings, test results, Morse history, Health history, charging history, storage history, network history and GPS history exist only on this phone.',
+      'It has no server, no backend and no cloud account of its own. Nothing is uploaded, synced or backed up to any cloud, and Android cloud backup and phone-to-phone transfer are switched off for this app. Your settings, test results, Morse history, Health history, charging history, storage history, network history, GPS history and Bluetooth history exist only on this phone.',
     ],
   },
   {
     title: 'Changes',
-    body: ['If a future version changes any of this, this page will be updated first. Last updated: 29 December 2026 (added Health history, Charging history, Storage history, Network history and GPS history, described the Morse history storage, disclosed the Internet permission used only by the Network analyzer tests you start, and explained the location use of the GPS analyzer).'],
+    body: ['If a future version changes any of this, this page will be updated first. Last updated: 29 December 2026 (added Health history, Charging history, Storage history, Network history, GPS history and Bluetooth history, described the Morse history storage, disclosed the Internet permission used only by the Network analyzer tests you start, explained the location use of the GPS analyzer, and described the Nearby devices permission used only by the Bluetooth analyzer).'],
   },
 ];
 

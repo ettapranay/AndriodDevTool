@@ -7,7 +7,7 @@ import { LiveChart } from '../components/LiveChart';
 import { MetricRow } from '../components/MetricRow';
 import { RingGauge } from '../components/RingGauge';
 import { Screen } from '../components/Screen';
-import { formatDuration, formatPatchDate, percent } from '../core/format';
+import { formatDateTime, formatDuration, formatPatchDate, percent } from '../core/format';
 import { useBytesFormatter } from '../hooks/useBytesFormatter';
 import { fromNullable, Readable } from '../core/readable';
 import { khzToMhz } from '../core/cpu';
@@ -24,6 +24,10 @@ import { ChargingAnalyzerModal } from './tools/ChargingAnalyzerTool';
 import { StorageAnalyzerModal } from './tools/StorageAnalyzerTool';
 import { NetworkAnalyzerModal } from './tools/NetworkAnalyzerTool';
 import { GpsAnalyzerModal } from './tools/GpsAnalyzerTool';
+import { BluetoothAnalyzerModal } from './tools/BluetoothAnalyzerTool';
+import { useBluetoothStatus } from '../hooks/useBluetoothDiagnostics';
+import { useBluetoothStore } from '../store/bluetoothStore';
+import { STATE_LABEL } from '../core/bluetooth';
 import { useLocationServices } from '../hooks/useGpsDiagnostics';
 import { recentSnapshot } from '../core/gpsHistory';
 import { useGpsStore } from '../store/gpsStore';
@@ -53,6 +57,10 @@ export function DashboardScreen() {
   // One read of location-services state (no listener, no timer, no permission request).
   const loc = useLocationServices(focused && !gpsOpen);
   const gpsSnaps = useGpsStore(s => s.snapshots);
+  const [btOpen, setBtOpen] = useState(false);
+  // One read of Bluetooth state (no listener, no timer, no permission request, no scan).
+  const bt = useBluetoothStatus(focused && !btOpen);
+  const btLast = useBluetoothStore(s => s.snapshots[0] ?? null);
   // One local poller only: it pauses while the analyzer is open (the analyzer reads the connection itself).
   const net = useNetworkMonitor(Math.max(3000, refreshMs), focused && !networkOpen);
   const chargingMonitoring = useChargingStore(s => s.monitoring);
@@ -198,6 +206,19 @@ export function DashboardScreen() {
         </View>
       </InfoCard>
 
+      <InfoCard title="Bluetooth status">
+        <Text style={[typography.body, { color: t.text }]}>
+          {`Bluetooth: ${!bt.read ? '...' : !bt.status ? 'Unavailable' : !bt.status.adapterPresent ? 'No adapter' : STATE_LABEL[bt.status.state]}`}
+        </Text>
+        <Text style={[typography.label, { color: t.textMuted }]}>
+          {bt.status ? `Low Energy: ${bt.status.featureBle ? 'supported' : 'not reported'}. ` : ''}
+          {btLast ? `Last saved diagnostic: ${formatDateTime(btLast.at)}.` : 'No saved diagnostic. Nothing is scanned until you start a scan.'}
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Open Bluetooth analyzer" variant="secondary" onPress={() => setBtOpen(true)} />
+        </View>
+      </InfoCard>
+
       <View style={styles.row}>
         <Tile title="RAM">
           <RingGauge percent={status ? percent(ramUsed, status.totalRamBytes) : 0} />
@@ -275,6 +296,7 @@ export function DashboardScreen() {
     <StorageAnalyzerModal visible={storageOpen} onClose={() => setStorageOpen(false)} focused={focused} />
     <NetworkAnalyzerModal visible={networkOpen} onClose={() => setNetworkOpen(false)} focused={focused} />
     <GpsAnalyzerModal visible={gpsOpen} onClose={() => setGpsOpen(false)} focused={focused} />
+    <BluetoothAnalyzerModal visible={btOpen} onClose={() => setBtOpen(false)} focused={focused} />
     </Screen>
   );
 }

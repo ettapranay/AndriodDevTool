@@ -13,6 +13,7 @@ import { useChargingStore } from '../store/chargingStore';
 import { useStorageStore } from '../store/storageStore';
 import { useNetworkStore } from '../store/networkStore';
 import { useGpsStore } from '../store/gpsStore';
+import { useBluetoothStore } from '../store/bluetoothStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTestStore } from '../store/testStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -60,6 +61,8 @@ export function SettingsScreen() {
   const clearNetwork = useNetworkStore(x => x.clearHistory);
   const gpsCount = useGpsStore(x => x.snapshots.length);
   const clearGps = useGpsStore(x => x.clearHistory);
+  const btCount = useBluetoothStore(x => x.snapshots.length);
+  const clearBt = useBluetoothStore(x => x.clearHistory);
 
   // Android Back returns from About / Privacy to the settings list.
   useEffect(() => {
@@ -79,6 +82,11 @@ export function SettingsScreen() {
     Alert.alert('Clear charging history?', 'This erases every saved charging session on this phone. It cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: () => clearCharging() },
+    ]);
+  const confirmClearBt = () =>
+    Alert.alert('Clear Bluetooth history?', 'This erases every saved Bluetooth diagnostic on this phone. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: () => clearBt() },
     ]);
   const confirmClearGps = () =>
     Alert.alert('Clear GPS history?', 'This erases every saved GPS result on this phone. It cannot be undone.', [
@@ -202,6 +210,17 @@ export function SettingsScreen() {
         </Text>
         <View style={{ marginTop: spacing.md }}>
           <Button label="Clear GPS history" variant="danger" onPress={confirmClearGps} disabled={gpsCount === 0} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="Bluetooth history">
+        <MetricRow label="Saved results" value={`${btCount} (newest 100 are kept)`} />
+        <Text style={[typography.label, styles.note, { color: t.textMuted }]}>
+          Results are saved only when you tap Save result to history after running a Bluetooth diagnostic. They hold the adapter state and the capability and check results,
+          never device names, addresses or scan results. Nothing is scanned or monitored in the background.
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Clear Bluetooth history" variant="danger" onPress={confirmClearBt} disabled={btCount === 0} />
         </View>
       </InfoCard>
 

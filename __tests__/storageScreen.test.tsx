@@ -252,9 +252,9 @@ describe('Storage analyzer screen', () => {
 });
 
 describe('integration', () => {
-  it('is listed as a tool, and the tool count is 18', () => {
+  it('is listed as a tool, and the tool count is 19', () => {
     expect(TOOLS.find(x => x.id === 'storage')).toMatchObject({ title: 'Storage analyzer' });
-    expect(TOOLS).toHaveLength(18);
+    expect(TOOLS).toHaveLength(19);
   });
 
   it('Dashboard has a compact storage card from the existing reading, and it opens the analyzer', async () => {
