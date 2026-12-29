@@ -26,6 +26,8 @@ export type WifiLink = {
   standard: number | null;
   dhcpServer: string | null;
   dhcpLeaseSeconds: number | null;
+  /** Security of the current connection (Android 12+): open, wep, wpa-psk, wpa3-sae, enterprise, owe, wapi, wpa3-enterprise. null = not reported. */
+  security?: string | null;
 };
 
 export type CellularInfo = {
@@ -50,6 +52,10 @@ export type NetworkInfo = {
   transports: Transport[];
   hasInternet?: boolean;
   validated?: boolean;
+  /** Android found a sign-in page instead of the internet. */
+  captivePortal?: boolean;
+  /** Android's id for the active network. Used only to notice a change; never stored. */
+  networkId?: string | null;
   metered?: boolean;
   roaming?: boolean;
   estDownKbps?: number | null;

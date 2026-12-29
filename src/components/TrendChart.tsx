@@ -57,6 +57,8 @@ type Props = {
   domain: [number, number];
   height?: number;
   color?: string;
+  /** Readings further apart than this are not joined. Defaults to 24 hours (health history); a charging session passes minutes. */
+  maxGapMs?: number;
   accessibilityLabel: string;
 };
 
@@ -65,12 +67,12 @@ type Props = {
  * this places each reading at its real time and leaves gaps empty. Readings are also dots, so a single
  * reading or an isolated one is always visible. The numbers are repeated as text by the screen.
  */
-export function TrendChart({ points, domain, height = 110, color, accessibilityLabel }: Props) {
+export function TrendChart({ points, domain, height = 110, color, maxGapMs, accessibilityLabel }: Props) {
   const t = useTheme();
   const [width, setWidth] = useState(0);
   const stroke = color ?? t.primary;
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
-  const shapes = buildChartShapes(points, width, height, domain);
+  const shapes = buildChartShapes(points, width, height, domain, maxGapMs);
 
   return (
     <View

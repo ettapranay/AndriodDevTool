@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button } from '../components/Button';
+import { FindingCard } from '../components/FindingCard';
 import { InfoCard } from '../components/InfoCard';
 import { MetricRow } from '../components/MetricRow';
 import { Screen } from '../components/Screen';
@@ -11,8 +12,6 @@ import { CheckStatus, CHECKS, checkStatusLabel } from '../core/diagnosis';
 import { formatDateTime, formatDuration } from '../core/format';
 import {
   filterRange,
-  Finding,
-  FindingSeverity,
   HEALTH_LIMIT,
   HealthSnapshot,
   HistoryRange,
@@ -28,7 +27,7 @@ import { useHealthStore } from '../store/healthStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { Palette } from '../theme/colors';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { spacing, typography } from '../theme/tokens';
 
 const RANGES: { key: HistoryRange; label: string }[] = [
   { key: '7d', label: '7 days' },
@@ -41,14 +40,6 @@ const INTERVAL_OPTIONS = [
   { key: AUTO_INTERVALS[0], label: '15 min' },
   { key: AUTO_INTERVALS[1], label: '1 hour' },
 ];
-
-/** Severity always has a symbol and a word, never colour alone. */
-const SEVERITY: Record<FindingSeverity, { mark: string; word: string }> = {
-  info: { mark: 'i', word: 'Note' },
-  warning: { mark: '!', word: 'Warning' },
-  serious: { mark: '✕', word: 'Needs attention' },
-};
-const severityColor = (t: Palette, s: FindingSeverity) => (s === 'serious' ? t.danger : s === 'warning' ? t.warning : t.primary);
 
 const CHECK_MARK: Record<CheckStatus, string> = { passed: '✓', warning: '!', failed: '✕', unavailable: '–' };
 const checkColor = (t: Palette, s: CheckStatus) => (s === 'passed' ? t.success : s === 'warning' ? t.warning : s === 'failed' ? t.danger : t.textMuted);
@@ -165,28 +156,6 @@ function TrendCard({
       ) : null}
       <Text style={[typography.label, { color: t.textMuted, marginTop: spacing.sm }]}>{spec.about}</Text>
     </InfoCard>
-  );
-}
-
-function FindingCard({ f }: { f: Finding }) {
-  const t = useTheme();
-  const s = SEVERITY[f.severity];
-  const c = severityColor(t, f.severity);
-  return (
-    <View style={[styles.finding, { borderColor: c, backgroundColor: t.surface }]} accessibilityLabel={`${s.word}: ${f.title}`}>
-      <View style={[styles.badge, { borderColor: c }]}>
-        <Text style={[typography.label, { color: c }]}>{`${s.mark} ${s.word}`}</Text>
-      </View>
-      <Text style={[typography.heading, { color: t.text, marginTop: spacing.xs }]}>{f.title}</Text>
-      <Text style={[typography.body, { color: t.text, marginTop: spacing.xs }]}>{f.explanation}</Text>
-      {f.evidence.map(e => (
-        <MetricRow key={e.label} label={e.label} value={e.value} />
-      ))}
-      <Text style={[typography.label, { color: t.textMuted }]}>{`Based on ${f.records} reading${f.records === 1 ? '' : 's'}${f.window && f.window.from !== f.window.to ? `, ${formatDateTime(f.window.from)} to ${formatDateTime(f.window.to)}` : ''}.`}</Text>
-      {f.limitations.map(l => (
-        <Text key={l} style={[typography.label, { color: t.textMuted, marginTop: spacing.xs }]}>{`Limit: ${l}`}</Text>
-      ))}
-    </View>
   );
 }
 
@@ -389,8 +358,6 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: spacing.md },
   list: { gap: spacing.md },
   axis: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
-  finding: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md },
-  badge: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
   runRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   bottom: { marginTop: spacing.sm },

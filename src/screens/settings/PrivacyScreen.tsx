@@ -9,7 +9,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'The short version',
     body: [
-      'Everything this app shows is read on your phone and stays on your phone. It has no account, no analytics, no advertising and no connection to any server.',
+      'Everything this app shows is read on your phone and stays on your phone. It has no account, no analytics, no advertising and no server of its own. The one exception is the optional Network analyzer tests, which use the internet only when you start them (see "Network analyzer and network history" below).',
     ],
   },
   {
@@ -27,7 +27,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Camera: only when you tap Allow camera in the Camera measure tool. It shows the live picture so you can place the measuring markers. The app never takes a photo, records video, or saves or sends any image, and the camera is switched off when you leave that screen or the app goes to the background.',
       'Physical activity: only if you open the step counter or step detector sensor.',
       'Vibration: used by the Vibration test. The camera flash is switched on by the Flashlight test without needing the camera permission.',
-      'Network and Wi-Fi state: read-only, to show connection details. The Compass and Leveler use motion and magnetic sensors, which need no permission. Debug builds can also reach a development server; release builds make no network connections.',
+      'Network and Wi-Fi state: read-only, to show connection details. The Compass and Leveler use motion and magnetic sensors, which need no permission. The Internet permission is used only by the Network analyzer tests you start yourself; nothing else in the release app connects to the internet. Debug builds can also reach a development server.',
     ],
   },
   {
@@ -48,15 +48,42 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
+    title: 'Charging history',
+    body: [
+      'The Charging analyzer reads the battery state that Android already reports: percentage, charging or not, which kind of charger is connected, temperature, voltage and, only if the phone shares it, battery current. It adds nothing from outside the phone, and a value the phone does not share is shown as unavailable, never guessed.',
+      'Automatic charging monitoring is off until you turn it on in Settings or in the analyzer. While it is on, each charging session is saved on this phone: start and end time, start and end percentage, temperatures, charger type, and a few voltage and current readings. Nothing else is saved: no location, no identifiers, no network names.',
+      'Monitoring works only while the Charging analyzer screen is open and the app is in front. It stops when you leave or the app goes to the background; there is no background service and no extra permission. If the app is closed during a charge, that session is saved as incomplete and its real end is not guessed.',
+      'The newest 100 sessions are kept. They are stored in the same private storage as your settings, excluded from Android backups, never sent anywhere, and erased by Clear charging history, by clearing the app data, or by uninstalling. "Reset settings and results" does not erase them.',
+    ],
+  },
+  {
+    title: 'Storage analyzer and storage history',
+    body: [
+      'The Storage analyzer reads how big the internal storage is and how much is free, using Android\'s own storage calls (StatFs and the storage statistics service), plus the file system type if Android shows it, and the size of this app\'s own code, data and cache. It does not open, list, scan, upload, move or delete any of your files, photos or other apps\' data, and it needs no file, media or special-access permission. The app never sends you to Settings to grant any.',
+      'Android does not let a normal app measure other apps, photos, videos, audio or system files, so those are shown as unavailable. The breakdown is never presented as complete.',
+      'Snapshots (time, total, used and free space, and this app\'s own storage use) are saved on this phone only when you tap Take snapshot, or while optional automatic recording is on. That switch is off every time the screen opens, works only while the Storage analyzer is open and the app is in front, and stops when you leave. There is no background service.',
+      'The newest 100 snapshots are kept. They are stored in the same private storage as your settings, excluded from Android backups, never sent anywhere, and erased by Clear storage history (in the analyzer or in Settings), by clearing the app data, or by uninstalling. "Reset settings and results" does not erase them.',
+    ],
+  },
+  {
+    title: 'Network analyzer and network history',
+    body: [
+      'The Network analyzer shows the connection details Android reports: connection type, whether Android has confirmed internet access, Wi-Fi signal strength, link speed, frequency, band, channel and security type, and the addresses, gateway and DNS servers of the active network. These are read on the phone and need no internet. It does not scan for nearby networks, does not read Wi-Fi passwords or keys, and does not read the hardware (MAC) address. The Wi-Fi name and router address stay hidden, because Android requires location permission for them; the analyzer never asks for it.',
+      'Connectivity tests and the speed test are the only parts of the app that use the internet, which is why the app has the Internet permission. They run only when you tap the button and confirm a message that names what will be contacted. They never run by themselves, never run in the background, and stop if you tap Cancel or leave the screen. The connectivity tests look up the name example.com using your network\'s own DNS server (that server can see the name), ask your router if it answers, and open 5 short connections to 1.1.1.1 (Cloudflare\'s public service) to time them, sending no data. That uses well under 10 kB. The speed test downloads up to 5 MB from and uploads up to 2 MB to Cloudflare\'s public speed-test service (speed.cloudflare.com), at most 7 MB in total, which may use your data allowance on mobile data. The data moved is meaningless test data. Cloudflare and your network can see that your phone connected, as with any internet connection. The app sends them no account, name, location, identifier or browsing information, and does not record which sites you visit.',
+      'Network history saves a snapshot only when you tap Save snapshot, or when a test you started finishes: the time, connection type, internet status, Wi-Fi signal, link speed and frequency, and the results of any test you ran. It holds no Wi-Fi name, no address of any kind, no hardware address and no browsing. The newest 100 are kept. They are stored in the same private storage as your settings, excluded from Android backups, never sent anywhere, and erased by Clear network history (in the analyzer or in Settings), by clearing the app data, or by uninstalling. "Reset settings and results" does not erase them.',
+      'The analyzer reads the connection every few seconds only while its screen (or the Dashboard) is open and the app is in front. There is no background service and no permanent listener.',
+    ],
+  },
+  {
     title: 'Sharing',
     body: [
-      'The app does not share data with anyone, because it never sends data anywhere.',
-      'It has no server, no backend and no cloud account of its own. Nothing is uploaded, synced or backed up to any cloud, and Android cloud backup and phone-to-phone transfer are switched off for this app. Your settings, test results, Morse history and Health history exist only on this phone.',
+      'The app does not share your data with anyone: it sends no readings, history or personal information anywhere. The only network traffic is the test traffic described above, started by you.',
+      'It has no server, no backend and no cloud account of its own. Nothing is uploaded, synced or backed up to any cloud, and Android cloud backup and phone-to-phone transfer are switched off for this app. Your settings, test results, Morse history, Health history, charging history, storage history and network history exist only on this phone.',
     ],
   },
   {
     title: 'Changes',
-    body: ['If a future version changes any of this, this page will be updated first. Last updated: 29 December 2026 (added Health history, and described the Morse history storage).'],
+    body: ['If a future version changes any of this, this page will be updated first. Last updated: 29 December 2026 (added Health history, Charging history, Storage history and Network history, described the Morse history storage, and disclosed the Internet permission used only by the Network analyzer tests you start).'],
   },
 ];
 

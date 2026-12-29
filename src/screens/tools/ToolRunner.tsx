@@ -5,6 +5,9 @@ import { CameraMeasureTool } from './CameraMeasureTool';
 import { CompassTool } from './CompassTool';
 import { BarometerTool, RotationMeterTool, SteadinessMeterTool } from './GyroBaroTools';
 import { LevelerTool } from './LevelerTool';
+import { ChargingAnalyzerTool } from './ChargingAnalyzerTool';
+import { StorageAnalyzerTool } from './StorageAnalyzerTool';
+import { NetworkAnalyzerTool } from './NetworkAnalyzerTool';
 import { MorseTool } from './morse/MorseTool';
 import { AltimeterTool, GForceTool, LightMeterTool, MetalDetectorTool, PedometerTool, SlopeMeterTool, SoundMeterTool } from './SensorTools';
 
@@ -22,7 +25,10 @@ export type ToolId =
   | 'rotationMeter'
   | 'steadiness'
   | 'barometer'
-  | 'morse';
+  | 'morse'
+  | 'charging'
+  | 'storage'
+  | 'network';
 
 const COMPONENTS: Record<ToolId, React.ComponentType<{ onClose: () => void }>> = {
   compass: CompassTool,
@@ -39,6 +45,9 @@ const COMPONENTS: Record<ToolId, React.ComponentType<{ onClose: () => void }>> =
   steadiness: SteadinessMeterTool,
   barometer: BarometerTool,
   morse: MorseTool,
+  charging: ChargingAnalyzerTool,
+  storage: StorageAnalyzerTool,
+  network: NetworkAnalyzerTool,
 };
 
 /** Opens one tool full-screen over the tab bar. Back button / gesture closes it. */

@@ -24,6 +24,9 @@ Everything here comes from the real project files. If something is not in the pr
 12. [Screens and features](#12-screens-and-features)
     - [12.1 One-Tap Full Diagnosis](#121-one-tap-full-diagnosis)
     - [12.2 Device Health History](#122-device-health-history)
+    - [12.3 Charging Analyzer](#123-charging-analyzer)
+    - [12.4 Storage Analyzer](#124-storage-analyzer)
+    - [12.5 Network Analyzer](#125-network-analyzer)
 13. [Navigation and the left-side menu](#13-navigation-and-the-left-side-menu)
 14. [Live sensors: how streaming works](#14-live-sensors-how-streaming-works)
 15. [Hardware tests](#15-hardware-tests)
@@ -58,7 +61,7 @@ Facts about the project (from `package.json`, `android/app/build.gradle` and the
 | Framework | React Native 0.89.1 (the "CLI" way, **not** Expo) |
 | Languages | TypeScript (screens and logic) and Kotlin (talks to Android) |
 | Phones supported | Android 8.0 and up (`minSdk 26`), 64-bit ARM only |
-| Internet | The release app does not ask for the INTERNET permission |
+| Internet | The INTERNET permission is used **only** by the Network analyzer tests the user starts (DNS, latency, speed test). Nothing runs by itself. |
 
 ---
 
@@ -130,10 +133,11 @@ AndriodCheckRN/
 │   │   ├── sensors.ts, hwtests.ts, tools.ts
 │   │   ├── diagnosis.ts      #   - the One-Tap Full Diagnosis checks and thresholds.
 │   │   ├── health.ts         #   - health history: snapshots, trends, smart findings.
+│   │   ├── charging.ts, chargingSession.ts, chargingInsights.ts  #   - charging analyzer logic.
 │   │   ├── settings.ts, format.ts, guide.ts
 │   │
 │   ├── hooks/                # React hooks that fetch data on a timer / stream.
-│   ├── store/                # zustand stores: settingsStore, testStore, menuStore, morseStore, healthStore.
+│   ├── store/                # zustand stores: settingsStore, testStore, menuStore, morseStore, healthStore, chargingStore, storageStore.
 │   ├── navigation/           # RootNavigator (6 tabs), SensorsStack, navigationRef.
 │   ├── components/           # Reusable pieces: Screen, InfoCard, SideMenu, charts ...
 │   ├── theme/                # Colours, sizes, light/dark ThemeProvider.
@@ -143,13 +147,13 @@ AndriodCheckRN/
 │       │   SensorDetailScreen.tsx, TestsScreen.tsx, ToolsScreen.tsx, SettingsScreen.tsx
 │       ├── hardware/         # CpuTab, BatteryTab, MemoryTab, NetworkTab, DisplayTab, CameraTab
 │       ├── tests/            # TestRunner + the 17 test screens
-│       ├── tools/            # ToolRunner + the 14 tools (morse/ holds the Morse code module)
+│       ├── tools/            # ToolRunner + the 17 tools (morse/ holds the Morse code module; ChargingAnalyzerTool.tsx, StorageAnalyzerTool.tsx, NetworkAnalyzerTool.tsx)
 │       └── settings/         # AboutScreen (kid guide), PrivacyScreen
 │
 └── android/app/src/main/java/com/pranay/androidcheck/
     ├── MainApplication.kt    # Registers all our Kotlin modules.
     ├── MainActivity.kt       # The Android "window" that holds the app.
-    ├── hardwareinfo/ cpuinfo/ batteryinfo/ memoryinfo/ sensorinfo/
+    ├── hardwareinfo/ cpuinfo/ batteryinfo/ memoryinfo/ storageinfo/ sensorinfo/
     ├── networkinfo/ displayinfo/ camerainfo/ hwtest/ appstorage/
     ├── morseplayer/          # Morse sound / vibration / torch playback.
     └── camerapreview/        # A native camera preview view (Camera2).
@@ -168,7 +172,7 @@ You asked for controllers, services, repositories, stored procedures, SQL tables
 | You might expect | What this project really has |
 |---|---|
 | Backend server | **None.** There is no server code. |
-| REST / web APIs | **None.** The app makes **no network requests**. The release build does not even have the INTERNET permission. |
+| REST / web APIs | **No backend and no API of its own.** The only network traffic is the Network analyzer tests the user starts and confirms (a DNS lookup of `example.com`, short TCP connections to `1.1.1.1:443`, and a speed test against Cloudflare's public `speed.cloudflare.com`). See [Part 12.5](#125-network-analyzer). Nothing about the user is sent. |
 | SQL database, tables, relationships | **None.** There is no SQLite or SQL. Data is saved in a tiny key-value store (see [Part 17](#17-saving-data-the-database-of-this-app)). |
 | Stored procedures | **None.** |
 | "Controllers", "Services", "Repositories" as classes | Not used by these names. The nearest matches are explained in the table below. |
@@ -180,7 +184,7 @@ You asked for controllers, services, repositories, stored procedures, SQL tables
 |---|---|
 | Controller (receives a request) | A Kotlin `...Module` class. It receives a call from JavaScript. |
 | Service (business rules) | The files in `src/core/` (pure functions). |
-| Repository (loads/saves data) | `appStorage` + the zustand stores (`settingsStore`, `testStore`, `morseStore`, `healthStore`). |
+| Repository (loads/saves data) | `appStorage` + the zustand stores (`settingsStore`, `testStore`, `morseStore`, `healthStore`, `chargingStore`, `storageStore`). |
 | Database | Android `SharedPreferences` file `andriodcheck_store`. |
 | Frontend | The React Native screens and components. |
 | API call | A call across the TurboModule bridge, for example `getBatteryInfo()`. |
@@ -477,7 +481,7 @@ return () => { cancelled = true; stop(); sub.remove(); };   // cleanup
 
 ## 9. The native modules (the Kotlin helpers)
 
-There are **11 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
+There are **13 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
 
 | Module name | Kotlin folder | JS functions | Android things it asks | What you see in the app |
 |---|---|---|---|---|
@@ -485,8 +489,10 @@ There are **11 TurboModules** and **1 native view**. All are registered in `Main
 | `CpuInfo` | `cpuinfo/` | `getStaticInfo`, `getSample` | `/proc/cpuinfo`, `/proc/stat`, `/sys/devices/system/cpu`, `/sys/class/thermal` | CPU tab |
 | `BatteryInfo` | `batteryinfo/` | `getBatteryInfo` | `BatteryManager`, battery broadcast | Battery tab |
 | `MemoryInfo` | `memoryinfo/` | `getMemoryInfo` | `/proc/meminfo`, `ActivityManager`, `StatFs`, `Environment` | Memory tab |
+| `StorageInfo` | `storageinfo/` | `getStorageInfo` | `StatFs`, `StorageStatsManager` (device totals, and this app's own package only), `/proc/mounts` (file system type), this app's own folders as a fallback | Storage analyzer (see 12.4) |
 | `SensorInfo` | `sensorinfo/` | `getSensors`, `startSensor`, `stopSensor`, `stopAll` | `SensorManager` | Sensors tab, tests, tools |
-| `NetworkInfo` | `networkinfo/` | `getNetworkInfo`, `getWifiIdentity` | `ConnectivityManager`, `WifiManager`, `TelephonyManager` | Network tab |
+| `NetworkInfo` | `networkinfo/` | `getNetworkInfo`, `getWifiIdentity` | `ConnectivityManager`, `WifiManager`, `TelephonyManager` | Network tab, Network analyzer, Dashboard Network card |
+| `NetworkTest` | `nettest/` | `dnsTest`, `latencyTest`, `gatewayTest`, `downloadTest`, `uploadTest`, `cancelTests` | `Network.getAllByName`, `Network.socketFactory`, `InetAddress.isReachable`, `Network.openConnection` (all bound to the active network) | Network analyzer tests (user-started only; the only code that uses INTERNET) |
 | `DisplayInfo` | `displayinfo/` | `getDisplayInfo` | `DisplayManager`, `Settings.System` (brightness, timeout) | Display tab |
 | `CameraInfo` | `camerainfo/` | `getCameras` | `CameraManager` (Camera2 characteristics only) | Camera tab |
 | `HardwareTest` | `hwtest/` | `getCapabilities`, `setTorch`, `vibrate`, `cancelVibration`, `playTone`, `playEarpieceTone`, `stopTone`, `startMic`, `stopMic` | `CameraManager.setTorchMode`, `Vibrator`, `AudioTrack`, `AudioRecord` | Output/mic tests |
@@ -547,6 +553,8 @@ These files contain **only functions**: numbers in, numbers out. They never call
 | `qcodes.ts` | The Q-code list and its search | `Q_CODES`, `searchQCodes` |
 | `morseLearn.ts` | Learn levels, quiz questions, answer checking, saved preferences | `LEARN_LEVELS`, `makeQuestion`, `checkAnswer`, `sanitizePrefs` |
 | `diagnosis.ts` | The nine Full Diagnosis checks and their limits | `CHECKS`, `evaluateBattery`, `evaluateMemory`, `overallResult`, the `BATTERY_WARM_C`-style thresholds |
+| `storage.ts`, `storageHistory.ts`, `storageInsights.ts` | The storage brain: usage maths and sources, this-app breakdown, snapshot rules and loading, the careful insights | `buildUsage`, `buildOverview`, `buildBreakdown`, `appendStorageSnapshot`, `sanitizeStorageHistory`, `storageInsights` |
+| `charging.ts`, `chargingSession.ts`, `chargingInsights.ts` | The charging brain: reading rules and availability, speed and temperature maths; the session state machine and loading rules; the careful insights | `buildObservation`, `describeElectrical`, `chargingSpeed`, `temperatureView`, `advance`, `sanitizeSessions`, `chargingInsights` |
 | `health.ts` | The whole health-history brain: build, clean and add snapshots, trends, chart segments, smart findings | `buildSnapshot`, `sanitizeHealth`, `appendSnapshot`, `summarizeDiagnosis`, `summarizeTrends`, `buildTrendSegments`, `smartFindings` |
 | `guide.ts` | The text of the kid-friendly guide | `GUIDE` |
 
@@ -617,6 +625,8 @@ A hook is a small helper a screen "hires" to fetch data and keep it fresh.
 | `useCapabilities` | Which test hardware exists (flash, vibrator, earpiece...). |
 | `useBytesFormatter` | Formats bytes following the GB/GiB setting. |
 | `useFullDiagnosis` | Runs the nine diagnosis checks one by one, with progress and cancel ([Part 12.1](#121-one-tap-full-diagnosis)). |
+| `useStorageInfo` | Reads storage when the Storage analyzer is in front; takes snapshots; optional automatic recording ([Part 12.4](#124-storage-analyzer)). |
+| `useChargingTracker` | Reads the battery while the Charging analyzer is in front and follows charging sessions; saves them only if monitoring is on ([Part 12.3](#123-charging-analyzer)). |
 | `useHealthSnapshot` | Takes a health snapshot on request, and runs the optional automatic recording ([Part 12.2](#122-device-health-history)). |
 | `useLoaded` | Generic "load this when active, and refresh every N ms". |
 | `useResettable`, `useWaitingHint` | Small helpers for tests/tools (a resettable tracker, and a "no reading yet" hint after a few seconds). |
@@ -645,7 +655,7 @@ flowchart LR
     H --> H1["CPU"] & H2["Battery"] & H3["Memory"] & H4["Network"] & H5["Display"] & H6["Camera"]
     S --> S1["Sensor list"] --> S2["Sensor detail"]
     T --> T1["17 tests (full-screen)"]
-    TL --> TL1["14 tools (full-screen)"]
+    TL --> TL1["17 tools (full-screen)"]
     ST --> ST1["About guide"] & ST2["Privacy"]
 ```
 
@@ -653,6 +663,8 @@ flowchart LR
 |---|---|---|
 | **Dashboard** | `DashboardScreen.tsx` | A quick summary: device name, Android version, RAM ring gauge, storage, battery, CPU load, plus two cards that open full-screen features: **Full diagnosis** and **Health history**. |
 | **Full diagnosis** | `FullDiagnosisScreen.tsx` | Opens from the Dashboard card. Runs nine checks and shows Passed / Warning / Failed / Unavailable for each. |
+| **Storage analyzer** | `tools/StorageAnalyzerTool.tsx` | A tool (Tools tab, side menu, or the Dashboard Storage card). Overview, this app's own storage, insights, snapshots, trend charts. See [Part 12.4](#124-storage-analyzer). |
+| **Charging analyzer** | `tools/ChargingAnalyzerTool.tsx` | A tool (Tools tab, side menu, or the Dashboard Charging card). Live charging status, electrical values, speed, temperature, charts, insights, session history, monitoring switch. See [Part 12.3](#123-charging-analyzer). |
 | **Health history** | `HealthHistoryScreen.tsx` | Opens from the Dashboard card or the side menu. Saved snapshots, four trend charts, smart findings, diagnosis history, optional automatic recording, Clear history. |
 | **Hardware → CPU** | `hardware/CpuTab.tsx` | Cores, clusters, live frequency/load per core, temperatures from thermal zones. |
 | **Hardware → Battery** | `hardware/BatteryTab.tsx` | Percent, status, temperature, voltage, approx. current chart, health reported by Android, estimated capacity. |
@@ -832,6 +844,191 @@ Using shared pieces means every screen looks consistent, and a fix in one place 
 `src/theme/` holds `colors.ts` (light + dark palettes) and `tokens.ts` (spacing, radius, typography). `ThemeProvider` chooses the palette from the saved theme mode.
 
 ---
+
+### 12.3 Charging Analyzer
+
+A tool (it is the 15th entry in **Tools**, so it is also in the left-side menu's Tools group automatically) that watches how the phone charges. It also has a small **Charging** card on the Dashboard and a **Charging** card in Settings. It is **not** a seventh tab.
+
+#### Where the numbers come from (no native code was added)
+
+Everything comes from the existing `getBatteryInfo()` reader ([Part 8](#8-one-full-journey-reading-the-battery)): the sticky battery broadcast plus `BatteryManager` properties. It needs **no new Kotlin, no manifest change and no permission**. Each reading is turned into a `ChargingObservation` by `buildObservation()` in `src/core/charging.ts`:
+
+| Value | Rule |
+|---|---|
+| Percentage, temperature, voltage | Used only inside a believable range. Out-of-range values become "missing", they are never clamped to a nearby number. |
+| Current | Goes through the existing `normalizeCurrent()` (units and sign fixed from Android's own charging state). `0` while charging means "not measured", **not** "not charging". Missing means the phone does not expose it. |
+| Power | Only `voltage x current`, and only when both are real. **Never estimated from the percentage.** Always labelled approximate. |
+| Battery health | Shown only if Android reports a real value; "unknown" is shown as Unavailable. No percentage is invented. |
+
+Every missing value shows **Unavailable** with a plain reason.
+
+#### Charging speed and "time to full"
+
+`chargingSpeed()` uses only real percentage readings with their real timestamps:
+
+- "Collecting charging data..." until at least **5 minutes** of charging time were observed.
+- "Not enough data to calculate charging speed." if the gain is under **2 points**.
+- Otherwise the average speed in **percent per hour**, labelled an estimate.
+- Time to 100% only after **10 minutes** and **3 points** of gain, only while charging, never when full, and never if it would be more than 24 hours. It always says the end of a charge is slower.
+- Charging time counts only the gap between two neighbouring readings that were **both** "charging", so pauses and silent periods are not counted.
+
+#### Sessions (`src/core/chargingSession.ts`)
+
+`advance(active, reading)` is a small pure state machine:
+
+1. A session **starts** when Android says charging, a charger is connected, and the percentage is known and below 100.
+2. It **ends complete** when the charger is removed (end time = the first reading seen without a charger) or Android reports Full.
+3. If the charger stays connected but Android stops charging, an **interruption** is counted.
+4. If no reading arrives for more than **10 minutes** (app closed, screen off, phone restarted) or the clock goes backwards, the session ends **incomplete at its last real reading**. The real end is never guessed, and the missing time is not counted. The app cannot tell "app closed" from "phone restarted"; both are the same gap.
+5. Reading the same timestamp twice is ignored, so no duplicates.
+
+Each session stores: id, start and end time, why it ended, start and end percentage, start/highest/end temperature, charger types, charging time, reading count, pauses, up to 48 chart points (thinned if long), and voltage and current min/max/sum. The newest **100** are kept.
+
+#### Automatic monitoring (off by default)
+
+`useChargingTracker(focused)` (`src/hooks/useChargingTracker.ts`) polls the battery every `max(2 s, refresh interval)` **only while the screen is in front and the app is active**; the timer and the AppState listener are removed otherwise.
+
+- **Monitoring OFF (default):** the screen still shows the live reading and the running session (kept in memory, so leaving and returning does not make duplicates), but **nothing is saved**.
+- **Monitoring ON:** the running session is saved (at most every 30 seconds or when something real changed) and each finished session is added once. If the app was closed meanwhile, the saved running session is closed as incomplete the next time a reading is taken.
+- Turning monitoring off ends a running session as incomplete ("monitoring switched off").
+- There is **no background service, receiver or permission**. Charging while the app is closed or the screen is off is not recorded; this is stated in the screen, Settings, the guide and the privacy text.
+
+#### Storage
+
+`src/store/chargingStore.ts` uses its own key `andriodcheck-charging` (version 1) through the same `AppStorage` as the other stores. On load every field is checked: `monitoring` is on only if saved as exactly `true`; each session is sanitized (bad ones dropped, bad numbers become missing, no throwing even from hostile objects), duplicates removed, the list capped at 100, and a running session is restored only if monitoring was on and it truly has no end. Corrupted JSON gives a clean empty store and does not affect the other stores. Writes happen only on real changes. "Reset settings and results" does **not** erase charging data (like the health history); *Clear charging history* does, after a confirmation.
+
+#### Temperature
+
+`temperatureView()` shows the current value, the previous reading and the difference, and a trend (rising or falling by 2 degrees or more, steady within 3 degrees) only with at least 3 readings over 10 minutes. Warm (45 C) and hot (60 C) use the same limits as Smart Diagnostics, and the words never claim damage.
+
+#### Smart insights (`src/core/chargingInsights.ts`)
+
+Same shape and severity words as the Health history findings (note, warning, needs attention; always a symbol plus a word), shown with the shared `FindingCard`. Each finding lists its evidence, how many readings it used, and what it cannot tell you.
+
+| Rule | Severity | Needs |
+|---|---|---|
+| Very hot while charging | needs attention | highest temperature 60 C or more |
+| Warm while charging | warning | 45 C or more |
+| Temperature rose | note | 5 C or more, 3 readings over 10 min, below the warm limit |
+| Temperature steady | note | 4 readings over 15 min within 3 C, below the warm limit |
+| Interrupted / not seen to the end | note | an incomplete end, or a charger-connected pause |
+| No percentage increase | warning | 20 min of charging with no gain, below 100% |
+| Slower than your earlier sessions | note | 3 or more earlier finished sessions with the same charger type that started below 60% and gained 10+ points; latest is below 60% of their median speed |
+| Data unavailable | note | the phone gives no usable battery data right now |
+
+No rule says a battery is damaged, a charger or cable is faulty, or that anything needs replacing.
+
+#### Charts
+
+The percentage and temperature charts reuse `TrendChart` (timestamps on the X axis). It gained an optional `maxGapMs` prop (default unchanged, 24 hours); the analyzer passes 10 minutes so a silent period is left as a gap instead of a joined line. One point is a dot; fewer than two shows an empty-state message.
+
+#### Limits worth knowing
+
+Android does not promise current or power on every phone (current is shown only while Android says charging or discharging, because phones often report a current that contradicts "Full"); the charger itself is never measured; speed depends on how the phone throttles near full; sessions are only seen while the screen is open; the clock is the phone's clock.
+
+### 12.4 Storage Analyzer
+
+A tool (the 16th entry in **Tools**, so it is also in the left-side menu's Tools group automatically), plus a compact **Storage overview** card on the Dashboard and a **Storage history** card in Settings. It is **not** a seventh tab, and it is **not** a cleaner: it only reads sizes. It never opens, lists, scans, moves, uploads or deletes any file.
+
+#### Where the numbers come from
+
+| Shown as | Source | Notes |
+|---|---|---|
+| Total, used, available, used %, available % | `StatFs` on `Environment.getDataDirectory()` | Same source as the Memory tab and Health history, so the app agrees with itself. If the new reader fails, the internal volume from the existing `MemoryInfo` reading is used and the screen says so. |
+| "As Android Settings counts it" | `StorageStatsManager.getTotalBytes/getFreeBytes(UUID_DEFAULT)` (API 26+) | Usually a larger, rounded total that includes system space. Shown separately and never mixed into the main numbers. Needs no permission. |
+| File system | `/proc/mounts` line for `/data` | Shown as Unavailable if Android does not let the app read it. |
+| Removable storage | `StatFs` on removable app folders | Only if an SD card is present. |
+| This app (code, data, cache) | `StorageStatsManager.queryStatsForPackage` for **this package only** (allowed without special access); if refused, this app's own private folders are added up (capped at 50,000 files) | Labelled with which of the two was used. |
+
+A new Kotlin module, `StorageInfo` (`src/native/NativeStorageInfo.ts` + `storageinfo/`), reads these. It adds **no permission**, no `PACKAGE_USAGE_STATS`, no `MANAGE_EXTERNAL_STORAGE`, no media access, and never sends the user to Settings.
+
+#### Calculation rules (`src/core/storage.ts`)
+
+`used = total - available`. Available is capped at the total, so used is never negative and never above the total; a missing, non-numeric, negative or zero-total reading gives "unavailable", not a guess. Percentages have one decimal and add up to 100. Sizes use the user's GB or GiB choice with two decimals. This is persistent storage, never RAM, and cache is never shown as storage use.
+
+#### Breakdown: what is and is not shown
+
+Only **this app's own** storage can be measured by a normal app, so only that is shown. "Other apps and their caches", "Photos, videos, audio and documents" and "System and reserved space" are always listed as **Unavailable with the reason**. The breakdown is explicitly not presented as complete (`complete: false`), and no category totals are compared with the device total.
+
+#### History (`storageHistory.ts`, `storageStore.ts`)
+
+- Key `andriodcheck-storage` (version 1), newest first, at most **100**, oldest dropped.
+- A snapshot holds id, time, source (manual or auto), total, used, available, used %, available %, this app's three numbers (each null if not measured), and whether the categories were available with the reason if not. A snapshot is saved only if the internal size was really read.
+- Rules: invalid, duplicate (same time or id) or within 30 s of another is refused; an **automatic** record with no meaningful change (total unchanged and available space moved by under 1 MB) is skipped unless the newest saved one is 6 hours old or more; manual snapshots are always kept (after 30 s).
+- Loading recomputes used and percentages from the two real numbers, drops bad records, removes duplicates, caps at 100, never throws. Corrupted JSON gives an empty history and does not affect the other stores. Data saved by a different version is discarded (same rule as the health store).
+- "Reset settings and results" does not erase it. *Clear storage history* (analyzer or Settings, with confirmation) does.
+
+#### Automatic recording (optional, off every time)
+
+`useStorageInfo(focused)` reads once when the screen is in front (and again on Refresh); it does **not** poll. Automatic recording follows the Health history convention: a switch in the analyzer, **off every time the screen opens and never remembered**, 15 minutes or 1 hour, running only while the switch is on **and** the screen is focused **and** the app is active. The timer is removed the moment any of those stops. There is no background service, worker or permission. There is no Settings switch for it, on purpose, because it could not run while the screen is closed anyway.
+
+#### Insights (`storageInsights.ts`)
+
+Same card and severity words as Smart Diagnostics. Thresholds (informational, this app's own, not Android rules): low = under **15%** free, critical = under **5%** free, moderate = **50%** used or more, change = **1 point** of used space, big increase = **10 points**.
+
+| Rule | Severity | Needs |
+|---|---|---|
+| Critical free space | needs attention | under 5% free |
+| Low free space | warning | under 15% free |
+| Usage moderate / usage low | note | 50% used or more / under 50% used (exactly one level finding appears) |
+| Usage increased (also says available space fell) | note, or warning at 10+ points | previous snapshot at least 1 minute older, same total size, within 90 days, change of 1+ point |
+| Usage decreased / stable | note | same conditions |
+| History insufficient | note | no earlier snapshot, or the last one is over 90 days old |
+| Data unavailable | note | no usable internal size |
+
+Every finding shows its supporting values and states that free space says nothing about the health of the storage chip. No finding claims damage, failure or tells you to delete anything.
+
+#### Charts
+
+Used storage, available storage and used % use `TrendChart` with `maxGapMs` of 7 days, so a longer silence is a gap, not a joined line. Only real snapshots are drawn, one snapshot is a dot, none shows an empty-state message. Past snapshots can be tapped for details.
+
+#### Limits worth knowing
+
+Android hides other apps, media and system sizes from normal apps; the Settings-style total differs from the partition size by design; the file system type may be unreadable; history exists only if you take snapshots.
+
+### 12.5 Network Analyzer
+
+A tool (the 17th entry in **Tools**, so it appears in the left-side menu's Tools group automatically), a compact **Network status** card on the Dashboard and a **Network history** card in Settings. It is **not** a seventh tab, has no background service, and never scans for nearby networks.
+
+#### Where the numbers come from
+
+- **Connection, Wi-Fi and addresses** come from the existing `NetworkInfo` module (`ConnectivityManager`, `NetworkCapabilities`, `LinkProperties`, `WifiInfo`); Phase L only added three fields: `captivePortal`, an ephemeral `networkId` (used only to notice a change, never stored) and the Wi-Fi `security` type (Android 12+). Reading these touches no network.
+- **Tests** come from the new `NetworkTest` module (`nettest/NetworkTestModule.kt`). Each call is bound to the active network, always resolves (errors are short codes, never raw text), is cancellable by `cancelTests(runId)`, and uses a run id so a stale result cannot be mixed into a new run.
+
+#### Honest connection state (`core/networkAnalyzer.ts`)
+
+`reachability()` never turns "connected" into "internet works": *Not connected*, *local network only* (no internet capability), *internet confirmed by Android* (its own validation flag), *connected but not confirmed* (including a sign-in page), *not reported*, or *unreadable*. This Android status is shown separately from the app's own tests.
+
+Wi-Fi signal quality is given only from a real RSSI (between -127 and 0, exclusive): Excellent at or above -50 dBm, Good -60, Fair -70, Weak -80, else Poor. These are the app's own documented bands. Missing values show *Unavailable* with the reason. The SSID stays hidden (it needs location permission, which the analyzer never requests). Addresses are classified by range only (private, shared carrier-grade, link-local, loopback, unique-local, or "not a private or reserved range"), never as "public"; no MAC address is read.
+
+#### The tests (user-started only)
+
+Every run first shows a confirmation naming what is contacted and the data used (and a warning on a metered connection).
+
+| Test | What happens | Data |
+|---|---|---|
+| DNS | `getAllByName("example.com")` through the active network's DNS server, timed, 4 s limit | tiny |
+| Gateway | `isReachable` to the IPv4 gateway, 1.5 s. *No answer* is reported as "no answer", not as a failure, since many routers ignore it | tiny |
+| Latency | 5 TCP connects to `1.1.1.1:443` (Cloudflare), no data sent, 3 s each; reports sent, received, lost, min, median, max | well under 10 kB |
+| Speed | HTTPS GET of up to 5 MB from, and POST of up to 2 MB to, `speed.cloudflare.com`; time starts after the first byte (download) or after the connection is open (upload); speed = bytes x 8 / time, shown only if at least 100 kB moved over at least 200 ms | at most 7 MB |
+
+Cancel (or leaving the screen, or the app going to the background) stops the run and closes the sockets. A run whose network changed (compared by an ephemeral network key before and after) is flagged. Nothing is retried or repeated automatically.
+
+#### History
+
+`andriodcheck-network` holds up to 100 snapshots (newest first, at least 10 s apart): time, source, connection type, internet status, RSSI, link speed, frequency, latency summary, DNS/gateway result, speed result, a changed-during-run flag and reasons for missing values. It never holds an SSID, BSSID, MAC, IP or DNS address, or browsing. Snapshots are saved only by **Save snapshot** or when a user-started test completes (a cancelled run is not saved). Loading validates every record, drops damaged ones, rejects (not clamps) out-of-range numbers, and a wrong store version is discarded. Charts (Wi-Fi signal, link speed, median latency) use `TrendChart` with a 7-day gap limit.
+
+#### Insights (`core/networkInsights.ts`)
+
+Network unavailable, local-only, not confirmed (with sign-in page), validation not reported, weak/poor/strong signal, restricted information, DNS failed, latency no reply / high (150 ms) / very high (400 ms), changed during test, and not-enough-history. Each carries evidence and limitations, and none claims the router, phone or provider is at fault.
+
+#### Lifecycle
+
+The connection is read by `useNetworkMonitor` (every max(3 s, refresh interval)) only while the screen is focused and the app is active. The Dashboard card uses the same monitor and pauses while the analyzer is open, so there is one poller at a time. There is no native listener, so none can leak.
+
+#### Limits worth knowing
+
+A short test to one server is not a guaranteed speed; TCP connect time is not download speed; Android may withhold RSSI, frequency or security; and the endpoints are third-party public services (Cloudflare) and may be blocked on some networks.
 
 ## 13. Navigation and the left-side menu
 
@@ -1049,7 +1246,7 @@ If a phone lacks the hardware (for example no barometer), the test shows an "uns
 
 ## 16. Tools (compass, leveler, camera ruler, and more)
 
-14 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
+17 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
 
 | Tool | Uses | Notes |
 |---|---|---|
@@ -1199,7 +1396,7 @@ The hand key uses `keyDown` (loops a pure tone, vibrates, torch on) and `keyUp`.
 
 ### 17.1 What is stored
 
-There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **four** key-value entries:
+There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **seven** key-value entries:
 
 | "Table" (storage key) | Saved by | What it holds |
 |---|---|---|
@@ -1207,6 +1404,9 @@ There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_s
 | `andriodcheck-tests` | `testStore.ts` | `results`: for each test id → `{ outcome, detail, at }` |
 | `andriodcheck-morse` | `morseStore.ts` | `wpm`, `toneHz`, `sound`, `vibrate`, `flash`, `learn` settings, `history` (max 50 practice rounds: time, level, mode, direction, answer type, correct/total; the text you type is not saved) |
 | `andriodcheck-health` | `healthStore.ts` | `snapshots`: the newest 200 health snapshots (see [Part 12.2](#122-device-health-history)) |
+| `andriodcheck-charging` | `chargingStore.ts` | `monitoring` (default `false`), `sessions` (the newest 100 charging sessions), `active` (the running session, saved only while monitoring is on); see [Part 12.3](#123-charging-analyzer) |
+| `andriodcheck-storage` | `storageStore.ts` | `snapshots`: the newest 100 storage snapshots (see [Part 12.4](#124-storage-analyzer)) |
+| `andriodcheck-network` | `networkStore.ts` | `snapshots`: the newest 100 network snapshots (see [Part 12.5](#125-network-analyzer)) |
 
 Each is stored as one JSON text. There are no relations, joins or foreign keys, because there is nothing to join.
 
@@ -1306,7 +1506,7 @@ themeMode: r.themeMode === 'light' || r.themeMode === 'dark' || r.themeMode === 
   ? r.themeMode : d.themeMode,
 ```
 
-`testStore.ts` does the same thing for test results with `sanitizeResults`, `morseStore.ts` with `sanitizePrefs`, and `healthStore.ts` with `sanitizeHealth` (record by record).
+`testStore.ts` does the same thing for test results with `sanitizeResults`, `morseStore.ts` with `sanitizePrefs`, `healthStore.ts` with `sanitizeHealth` (record by record), `chargingStore.ts` with `sanitizeSessions` (session by session), and `storageStore.ts` with `sanitizeStorageHistory` (record by record).
 
 `appStorage.ts` wraps every native call in `try/catch`, so a storage failure can never crash the app:
 
@@ -1314,7 +1514,7 @@ themeMode: r.themeMode === 'light' || r.themeMode === 'dark' || r.themeMode === 
 getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return null; } },
 ```
 
-**Privacy facts:** the file is private to the app, **not backed up** (`allowBackup="false"`, and the data-extraction rules exclude shared preferences from cloud backup and phone-to-phone transfer), removed on uninstall or "Clear data", and nothing is ever sent anywhere. Which button erases what: *Reset settings and results* (Settings) erases settings and hardware-test results; *Clear history* in the Morse Learn tab erases the Morse practice results; *Clear history* in Health history erases the snapshots. Each leaves the others alone.
+**Privacy facts:** the file is private to the app, **not backed up** (`allowBackup="false"`, and the data-extraction rules exclude shared preferences from cloud backup and phone-to-phone transfer), removed on uninstall or "Clear data", and nothing is ever sent anywhere. Which button erases what: *Reset settings and results* (Settings) erases settings and hardware-test results; *Clear history* in the Morse Learn tab erases the Morse practice results; *Clear history* in Health history erases the snapshots; *Clear charging history* (Charging analyzer or Settings) erases the charging sessions; *Clear storage history* (Storage analyzer or Settings) erases the storage snapshots; *Clear network history* (Network analyzer or Settings) erases the network snapshots. Each leaves the others alone.
 
 ---
 
@@ -1326,18 +1526,19 @@ getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return
 |---|---|
 | `ACCESS_NETWORK_STATE` | Know what kind of connection is active (reads state only). |
 | `ACCESS_WIFI_STATE` | Wi-Fi link details (speed, frequency). |
+| `INTERNET` | **Only** for the Network analyzer tests the user starts and confirms (DNS lookup, latency, speed test). Added in Phase L; before it the release app had no internet permission. No test starts by itself and nothing uses it in the background. |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | **Only** so Android lets the app read the Wi-Fi name. The app does not use your location. Asked when needed. |
 | `ACTIVITY_RECOGNITION` | The step counter sensor (runtime permission). |
 | `VIBRATE` | The vibration test and Morse vibration. |
 | `CAMERA` | Camera measure tool (runtime permission). |
 | `RECORD_AUDIO` | Microphone test and sound meter (runtime). Audio is reduced to a loudness number in memory. |
 
-- **INTERNET** is **only** in the debug build (`src/debug/AndroidManifest.xml`) so the development server works. **The release app has no internet permission.**
+- **INTERNET** is now in the main manifest for the Network analyzer tests (see above). The debug build also had it before, for the development server. No location, nearby-device or background permission was added.
 - Camera features are marked `required="false"`, so phones without a camera can still install the app.
 
 ### 18.2 What the app deliberately avoids
 
-No IMEI, serial number, phone number, advertising id or account info. No network lookups. No analytics. Health history adds **no permission and no background work**: it only stores numbers the app already reads, only while the app is open.
+No IMEI, serial number, phone number, advertising id or account info. No network use except the Network analyzer tests the user starts. No analytics. No public-IP lookup. Health history adds **no permission and no background work**: it only stores numbers the app already reads, only while the app is open.
 
 ### 18.3 Dependencies (from `package.json`)
 
@@ -1373,7 +1574,7 @@ flowchart LR
         BE <--> DB
     end
     NET["Internet / servers"]
-    PHONE -. "no connection made by the app" .- NET
+    PHONE -. "only Network analyzer tests the user starts" .- NET
 ```
 
 Three kinds of calls cross the bridge:
@@ -1408,7 +1609,7 @@ If the TypeScript spec and the Kotlin class disagree, the build fails. This is a
 
 ## 20. Tests that check the code
 
-Run with `npm test`. There are **26 test files with 537 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+Run with `npm test`. There are **36 test files with 784 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
 
 | File | Checks |
 |---|---|
@@ -1416,7 +1617,7 @@ Run with `npm test`. There are **26 test files with 537 tests**, all passing at 
 | `battery.test.ts`, `cpu.test.ts`, `memory.test.ts`, `network.test.ts`, `displayCamera.test.ts`, `format.test.ts`, `sensors.test.ts` | The maths and labels |
 | `hwtests.test.ts`, `moreTests.test.ts` | Pass/fail rules of the 17 tests |
 | `tools.test.ts` | 55 tests of tool maths (compass, tilt, camera ruler...) |
-| `settings.test.ts`, `persistence.test.ts` | Cleaning bad saved data, saving/loading (settings, test results, Morse and health stores) |
+| `settings.test.ts`, `persistence.test.ts` | Cleaning bad saved data, saving/loading (settings, test results, Morse, health, charging and storage stores) |
 | `guide.test.ts` | The kid guide content |
 | `morse.test.ts`, `morseLearn.test.ts` | Morse table, encode/decode, timing, hand-key rules, search, Learn questions and answers |
 | `morseScreens.test.tsx` | The Morse screens with the native player mocked: SOS plays the exact segment times, pause/resume/stop, speed change, hand key, a full Learn session and its history, Codes search |
@@ -1427,7 +1628,14 @@ Run with `npm test`. There are **26 test files with 537 tests**, all passing at 
 | `useHealthSnapshot.test.tsx` | Taking snapshots, the 30-second rule, and automatic recording starting and stopping with focus and app state |
 | `healthScreen.test.tsx` | The Health history screen, the chart drawing maths, clearing, automatic recording, and the modal |
 | `dashboardHealth.test.tsx` | The Dashboard card and the side-menu route to Health history |
-| `privacy.test.tsx` | The privacy text for Health history, the Morse history, and no cloud upload |
+| `privacy.test.tsx` | The privacy text for Health history, Charging history, the Morse history, and no cloud upload |
+| `storage.test.ts` | Usage maths, the sources, the breakdown honesty rules, snapshot validation and the 100 limit, chart points, every insight rule at its limits |
+| `useStorageInfo.test.tsx` | Reading once, no polling, snapshots and the 30 s rule, automatic recording starting and stopping with focus and app state, cleanup |
+| `storageScreen.test.tsx` | The Storage analyzer screen (all states, light, dark, binary units, clear with confirm), the Tools entry, the Dashboard card and the Settings control |
+| `charging.test.ts` | Charging readings: status and source wording, voltage/current/power availability, speed and time-to-full limits, temperature trend and warnings |
+| `chargingSession.test.ts` | The session engine (start, stop, full, pauses, long gaps, backwards clock, restart recovery), history limit, loading corrupted sessions, the insight rules, chart gaps |
+| `useChargingTracker.test.tsx` | Polling and lifecycle: monitoring off saves nothing, on saves one session, focus and background stop the timer, cleanup, restart recovery |
+| `chargingScreen.test.tsx` | The Charging analyzer screen (light, dark, °F, unavailable states, history, confirm-to-clear, switch), the Tools entry, the Dashboard card and the Settings control |
 
 Real example of why tests help: the compass test originally let a **flat** phone pass in "upright" mode. A test found that, and `tiltFromAccel` now returns `null` in that case.
 

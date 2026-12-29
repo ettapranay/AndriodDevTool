@@ -20,6 +20,14 @@ import { useMenuStore } from '../store/menuStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { FullDiagnosisModal } from './FullDiagnosisScreen';
 import { HealthHistoryModal } from './HealthHistoryScreen';
+import { ChargingAnalyzerModal } from './tools/ChargingAnalyzerTool';
+import { StorageAnalyzerModal } from './tools/StorageAnalyzerTool';
+import { NetworkAnalyzerModal } from './tools/NetworkAnalyzerTool';
+import { useNetworkMonitor } from '../hooks/useNetworkMonitor';
+import { describeConnection, reachability, REACHABILITY_LABEL, SIGNAL_QUALITY_LABEL, wifiView } from '../core/networkAnalyzer';
+import { storageCardSummary } from '../core/storage';
+import { chargingCardLine } from '../core/charging';
+import { useChargingStore } from '../store/chargingStore';
 
 const PENDING: Readable<string> = { available: false, reason: 'notReported' };
 
@@ -34,6 +42,13 @@ export function DashboardScreen() {
   const cpu = useCpuMonitor(refreshMs, focused);
   const [diagnosisOpen, setDiagnosisOpen] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
+  const [chargingOpen, setChargingOpen] = useState(false);
+  const [storageOpen, setStorageOpen] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  // One local poller only: it pauses while the analyzer is open (the analyzer reads the connection itself).
+  const net = useNetworkMonitor(Math.max(3000, refreshMs), focused && !networkOpen);
+  const chargingMonitoring = useChargingStore(s => s.monitoring);
+  const lastSession = useChargingStore(s => s.sessions[0] ?? null);
 
   // The side menu's "Health history" item. Handled only while the Dashboard is in front, so it is never opened behind another tab.
   const intent = useMenuStore(s => s.intent);
@@ -100,6 +115,60 @@ export function DashboardScreen() {
           phone, and only while the app is open.
         </Text>
         <Button label="Open health history" variant="secondary" onPress={() => setHealthOpen(true)} />
+      </InfoCard>
+
+      <InfoCard title="Charging">
+        <Text style={[typography.body, { color: t.text }]}>
+          {chargingCardLine(status ? { percent: status.batteryPercent, status: status.batteryStatus } : null)}
+        </Text>
+        <Text style={[typography.label, { color: t.textMuted, marginVertical: spacing.sm }]}>
+          {lastSession && lastSession.startPercent !== null && lastSession.endPercent !== null
+            ? `Last saved session: ${lastSession.startPercent}% to ${lastSession.endPercent}%.`
+            : 'No saved charging session.'}{' '}
+          {`Automatic monitoring is ${chargingMonitoring ? 'on' : 'off'}.`}
+        </Text>
+        <Button label="Open charging analyzer" variant="secondary" onPress={() => setChargingOpen(true)} />
+      </InfoCard>
+
+      <InfoCard title="Storage overview">
+        {(() => {
+          const sc = status ? storageCardSummary(status.storageTotalBytes, status.storageAvailableBytes) : null;
+          if (!sc) return <Text style={[typography.body, { color: t.textMuted }]}>{status ? 'Storage information is unavailable.' : '...'}</Text>;
+          return (
+            <>
+              <Text style={[typography.body, { color: t.text }]}>{`${sc.usedPercent.toFixed(1)}% used: ${formatBytes(sc.usedBytes)} used, ${formatBytes(sc.availableBytes)} available`}</Text>
+              {sc.level !== 'ok' ? (
+                <Text style={[typography.label, { color: sc.level === 'critical' ? t.danger : t.warning, marginTop: spacing.xs }]}>
+                  {sc.level === 'critical' ? '✕ Available storage is critically low (under 5%).' : '! Available storage is getting low (under 15%).'}
+                </Text>
+              ) : null}
+            </>
+          );
+        })()}
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Open storage analyzer" variant="secondary" onPress={() => setStorageOpen(true)} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="Network status">
+        {(() => {
+          if (!net.info) return <Text style={[typography.body, { color: t.textMuted }]}>{net.error ? 'Network information is unavailable.' : '...'}</Text>;
+          const conn = describeConnection(net.info);
+          const reach = reachability(net.info);
+          const w = wifiView(net.info);
+          return (
+            <>
+              <Text style={[typography.body, { color: t.text }]}>{conn.label}</Text>
+              <Text style={[typography.label, { color: reach === 'notValidated' || reach === 'disconnected' ? t.warning : t.textMuted }]}>
+                {`${reach === 'notValidated' || reach === 'disconnected' ? '! ' : ''}${REACHABILITY_LABEL[reach]}`}
+              </Text>
+              {w && w.quality ? <Text style={[typography.label, { color: t.textMuted }]}>{`Wi-Fi signal: ${SIGNAL_QUALITY_LABEL[w.quality]} (${w.rssiDbm} dBm)`}</Text> : null}
+            </>
+          );
+        })()}
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Open network analyzer" variant="secondary" onPress={() => setNetworkOpen(true)} />
+        </View>
       </InfoCard>
 
       <View style={styles.row}>
@@ -175,6 +244,9 @@ export function DashboardScreen() {
       </InfoCard>
     <FullDiagnosisModal visible={diagnosisOpen} onClose={() => setDiagnosisOpen(false)} />
     <HealthHistoryModal visible={healthOpen} onClose={() => setHealthOpen(false)} focused={focused} />
+    <ChargingAnalyzerModal visible={chargingOpen} onClose={() => setChargingOpen(false)} focused={focused} />
+    <StorageAnalyzerModal visible={storageOpen} onClose={() => setStorageOpen(false)} focused={focused} />
+    <NetworkAnalyzerModal visible={networkOpen} onClose={() => setNetworkOpen(false)} focused={focused} />
     </Screen>
   );
 }

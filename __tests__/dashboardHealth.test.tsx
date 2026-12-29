@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { act } from 'react-test-renderer';
 import { renderScreen, textOf } from '../testUtils/helpers';
 
+jest.mock('../src/native/storageInfo', () => ({ getStorageInfo: jest.fn() }));
 jest.mock('../src/native/appStorage', () => ({
   appStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   getAppInfo: () => null,
@@ -13,7 +14,8 @@ jest.mock('../src/native/cpuInfo', () => ({ getCpuSample: jest.fn(), getCpuStati
 jest.mock('../src/native/deviceInfo', () => ({ getStaticInfo: jest.fn(), getLiveStatus: jest.fn() }));
 jest.mock('../src/native/cameraInfo', () => ({ getCameras: jest.fn() }));
 jest.mock('../src/native/displayInfo', () => ({ getDisplayInfo: jest.fn() }));
-jest.mock('../src/native/networkInfo', () => ({ getNetworkInfo: jest.fn(), getWifiIdentity: jest.fn() }));
+jest.mock('../src/native/networkTest', () => ({ dnsTest: jest.fn(), latencyTest: jest.fn(), gatewayTest: jest.fn(), downloadTest: jest.fn(), uploadTest: jest.fn(), cancelTests: jest.fn() }));
+jest.mock('../src/native/networkInfo', () => ({ getNetworkInfo: jest.fn(() => Promise.resolve(null)), getWifiIdentity: jest.fn() }));
 jest.mock('../src/native/sensorInfo', () => ({ getSensors: jest.fn(), startSensor: jest.fn(), stopSensor: jest.fn(), onSensorEvent: jest.fn() }));
 jest.mock('../src/native/sensorProbe', () => ({ probeSensors: jest.fn() }));
 

@@ -7,6 +7,7 @@ import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
@@ -45,6 +46,8 @@ class NetworkInfoModule(private val reactContext: ReactApplicationContext) :
             out.putBoolean("airplaneMode", airplaneMode())
             out.putBoolean("wifiEnabled", safe { wm.isWifiEnabled } ?: false)
             out.putBoolean("connected", caps != null)
+            // Android's id of the active network. It only lets the app notice that the network CHANGED; it is never stored.
+            if (net != null) out.putString("networkId", net.toString()) else out.putNull("networkId")
 
             // ---- transports and capability flags ------------------------------------------
             val transports = Arguments.createArray()
@@ -60,6 +63,8 @@ class NetworkInfoModule(private val reactContext: ReactApplicationContext) :
             if (caps != null) {
                 out.putBoolean("hasInternet", caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
                 out.putBoolean("validated", caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                // Android found a sign-in page (hotel/cafe Wi-Fi) instead of the real internet.
+                out.putBoolean("captivePortal", caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL))
                 out.putBoolean("metered", !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
                 // NOT_ROAMING only exists from Android 9 (API 28); on older versions roaming is simply not reported.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -195,6 +200,8 @@ class NetworkInfoModule(private val reactContext: ReactApplicationContext) :
             wifi.putNull("txSpeedMbps")
             wifi.putNull("rxSpeedMbps")
         }
+        // Security type of the CURRENT connection (Android 12+). Never a password or any credential.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wifi.putString("security", securityId(info.currentSecurityType)) else wifi.putNull("security")
         // WifiInfo.getWifiStandard: 0 unknown, 1 legacy, 4 n, 5 ac, 6 ax, 7 ad, 8 be.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) wifi.putInt("standard", info.wifiStandard) else wifi.putNull("standard")
 
@@ -243,6 +250,18 @@ class NetworkInfoModule(private val reactContext: ReactApplicationContext) :
         val level = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) safe { tm.signalStrength?.level } else null
         if (level != null) c.putInt("signalLevel", level) else c.putNull("signalLevel")
         out.putMap("cellular", c)
+    }
+
+    private fun securityId(type: Int): String? = when (type) {
+        WifiInfo.SECURITY_TYPE_OPEN -> "open"
+        WifiInfo.SECURITY_TYPE_WEP -> "wep"
+        WifiInfo.SECURITY_TYPE_PSK -> "wpa-psk"
+        WifiInfo.SECURITY_TYPE_EAP -> "enterprise"
+        WifiInfo.SECURITY_TYPE_SAE -> "wpa3-sae"
+        WifiInfo.SECURITY_TYPE_OWE -> "owe"
+        WifiInfo.SECURITY_TYPE_WAPI_PSK, WifiInfo.SECURITY_TYPE_WAPI_CERT -> "wapi"
+        WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE, WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT -> "wpa3-enterprise"
+        else -> null // unknown, passpoint, OSEN, DPP...: not named rather than guessed
     }
 
     private fun airplaneMode(): Boolean =

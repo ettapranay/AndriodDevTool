@@ -77,7 +77,7 @@ describe('side menu', () => {
   it('opens one group at a time and closes it again', async () => {
     useMenuStore.setState({ open: true });
     const tree = await renderScreen(<SideMenu />);
-    await press(tree, /^Tools, 14 items/);
+    await press(tree, /^Tools, 17 items/);
     expect(textOf(tree)).toContain('Camera measure');
     await press(tree, /^Hardware, 6 items/);
     const t2 = textOf(tree);
@@ -90,7 +90,7 @@ describe('side menu', () => {
   it('tapping an item closes the menu and records where to go', async () => {
     useMenuStore.setState({ open: true });
     const tree = await renderScreen(<SideMenu />);
-    await press(tree, /^Tools, 14 items/);
+    await press(tree, /^Tools, 17 items/);
     await pressText(tree, 'Compass');
     expect(useMenuStore.getState().open).toBe(false);
     expect(useMenuStore.getState().intent).toMatchObject({ kind: 'tool', id: 'compass' });

@@ -15,6 +15,9 @@ export const TOOLS: { id: ToolId; title: string; summary: string; uses: string }
   { id: 'barometer', title: 'Barometer', summary: 'Air pressure and its trend', uses: 'Uses the barometer (not every phone has one)' },
   { id: 'altimeter', title: 'Altimeter', summary: 'Measure how much higher or lower you went', uses: 'Uses the barometer (not every phone has one)' },
   { id: 'morse', title: 'Morse code', summary: 'Translate, play, send, learn and look up Morse', uses: 'Uses the speaker, flashlight and vibration motor, only when you play' },
+  { id: 'charging', title: 'Charging analyzer', summary: 'Charging speed, temperature and session history', uses: 'Reads the battery state Android reports; saves sessions only if you turn monitoring on' },
+  { id: 'storage', title: 'Storage analyzer', summary: 'How full the storage is, with history and insights', uses: 'Reads storage sizes Android reports; never opens your files; saves snapshots only when you ask' },
+  { id: 'network', title: 'Network analyzer', summary: 'Connection, Wi-Fi link, addresses and tests you start yourself', uses: 'Reads the connection Android reports; tests use the internet only when you start them' },
 ];
 
 export const isToolId = (id: string): id is ToolId => TOOLS.some(t => t.id === id);

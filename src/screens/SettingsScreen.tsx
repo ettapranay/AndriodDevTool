@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMenuStore } from '../store/menuStore';
-import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button } from '../components/Button';
 import { InfoCard } from '../components/InfoCard';
 import { MetricRow } from '../components/MetricRow';
@@ -8,6 +8,10 @@ import { Screen } from '../components/Screen';
 import { Segmented } from '../components/Segmented';
 import type { UnitSystem } from '../core/format';
 import { RefreshMs, REFRESH_OPTIONS, TemperatureUnit, ThemeMode } from '../core/settings';
+import { setChargingMonitoring } from '../hooks/useChargingTracker';
+import { useChargingStore } from '../store/chargingStore';
+import { useStorageStore } from '../store/storageStore';
+import { useNetworkStore } from '../store/networkStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTestStore } from '../store/testStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -46,6 +50,13 @@ export function SettingsScreen() {
   }, [intent, clearIntent]);
   const s = useSettingsStore();
   const resetTests = useTestStore(x => x.reset);
+  const chargingMonitoring = useChargingStore(x => x.monitoring);
+  const chargingCount = useChargingStore(x => x.sessions.length);
+  const clearCharging = useChargingStore(x => x.clearHistory);
+  const storageCount = useStorageStore(x => x.snapshots.length);
+  const clearStorage = useStorageStore(x => x.clearHistory);
+  const networkCount = useNetworkStore(x => x.snapshots.length);
+  const clearNetwork = useNetworkStore(x => x.clearHistory);
 
   // Android Back returns from About / Privacy to the settings list.
   useEffect(() => {
@@ -61,6 +72,21 @@ export function SettingsScreen() {
   if (view === 'privacy') return <PrivacyScreen onBack={() => setView('main')} />;
 
   const note = REFRESH_OPTIONS.find(o => o.ms === s.refreshMs)?.note;
+  const confirmClearCharging = () =>
+    Alert.alert('Clear charging history?', 'This erases every saved charging session on this phone. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: () => clearCharging() },
+    ]);
+  const confirmClearNetwork = () =>
+    Alert.alert('Clear network history?', 'This erases every saved network snapshot on this phone. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: () => clearNetwork() },
+    ]);
+  const confirmClearStorage = () =>
+    Alert.alert('Clear storage history?', 'This erases every saved storage snapshot on this phone. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: () => clearStorage() },
+    ]);
   const confirmReset = () =>
     Alert.alert('Reset settings and results?', 'This restores every setting to its default and erases all saved hardware test results.', [
       { text: 'Cancel', style: 'cancel' },
@@ -115,6 +141,51 @@ export function SettingsScreen() {
         ) : null}
       </InfoCard>
 
+      <InfoCard title="Charging">
+        <View style={styles.switchRow}>
+          <View style={styles.switchText}>
+            <Text style={[typography.heading, { color: t.text }]}>Automatic charging monitoring</Text>
+            <Text style={[typography.label, { color: t.textMuted }]}>{chargingMonitoring ? 'On' : 'Off'}</Text>
+          </View>
+          <Switch
+            value={chargingMonitoring}
+            onValueChange={setChargingMonitoring}
+            accessibilityLabel="Automatic charging monitoring"
+            trackColor={{ false: t.surfaceAlt, true: t.primary }}
+          />
+        </View>
+        <Text style={[typography.label, styles.note, { color: t.textMuted }]}>
+          Off by default. When on, charging sessions are saved on this phone, but only while the Charging analyzer screen is open and the app is in
+          front. It stops as soon as you leave or the app goes to the background, and nothing runs in the background.
+        </Text>
+        <MetricRow label="Saved sessions" value={`${chargingCount} (newest 100 are kept)`} />
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Clear charging history" variant="danger" onPress={confirmClearCharging} disabled={chargingCount === 0} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="Storage history">
+        <MetricRow label="Saved snapshots" value={`${storageCount} (newest 100 are kept)`} />
+        <Text style={[typography.label, styles.note, { color: t.textMuted }]}>
+          Snapshots are saved only when you tap Take snapshot in the Storage analyzer, or while its optional automatic recording is on (off every
+          time the screen opens, and only while that screen is open and the app is in front). Nothing runs in the background.
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Clear storage history" variant="danger" onPress={confirmClearStorage} disabled={storageCount === 0} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="Network history">
+        <MetricRow label="Saved snapshots" value={`${networkCount} (newest 100 are kept)`} />
+        <Text style={[typography.label, styles.note, { color: t.textMuted }]}>
+          Snapshots are saved only when you tap Save snapshot in the Network analyzer, or when a test you started finishes. They hold no network name,
+          address or browsing. Nothing runs in the background.
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Clear network history" variant="danger" onPress={confirmClearNetwork} disabled={networkCount === 0} />
+        </View>
+      </InfoCard>
+
       <InfoCard title="About and privacy">
         <NavRow label="About this app (a simple guide)" onPress={() => setView('about')} />
         <NavRow label="Privacy policy" onPress={() => setView('privacy')} />
@@ -147,6 +218,8 @@ function NavRow({ label, onPress }: { label: string; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   note: { marginTop: spacing.sm },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  switchText: { flex: 1 },
   nav: {
     flexDirection: 'row',
     justifyContent: 'space-between',

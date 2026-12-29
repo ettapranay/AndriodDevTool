@@ -2,6 +2,8 @@
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Used ONLY by the Network analyzer tests the user starts (DNS, latency, speed). Nothing connects by itself, and there is no background network use. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Runtime-only, and only when the user taps "Show" for the Wi-Fi name / access-point address. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Android requires approximate location to be declared alongside precise location. -->

@@ -6,6 +6,9 @@ import { renderScreen, textOf } from '../testUtils/helpers';
 const mockNetwork = jest.fn();
 const mockCameras = jest.fn();
 const mockDisplay = jest.fn();
+jest.mock('../src/native/memoryInfo', () => ({ getMemoryInfo: jest.fn() }));
+jest.mock('../src/native/storageInfo', () => ({ getStorageInfo: jest.fn() }));
+jest.mock('../src/native/networkTest', () => ({ dnsTest: jest.fn(), latencyTest: jest.fn(), gatewayTest: jest.fn(), downloadTest: jest.fn(), uploadTest: jest.fn(), cancelTests: jest.fn() }));
 jest.mock('../src/native/networkInfo', () => ({
   getNetworkInfo: () => mockNetwork(),
   getWifiIdentity: jest.fn(),

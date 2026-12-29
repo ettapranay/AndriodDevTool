@@ -13,7 +13,8 @@ jest.mock('../src/native/cpuInfo', () => ({ getCpuStatic: jest.fn(), getCpuSampl
 jest.mock('../src/native/deviceInfo', () => ({ getStaticInfo: jest.fn(), getLiveStatus: jest.fn() }));
 jest.mock('../src/native/displayInfo', () => ({ getDisplayInfo: jest.fn() }));
 jest.mock('../src/native/memoryInfo', () => ({ getMemoryInfo: jest.fn() }));
-jest.mock('../src/native/networkInfo', () => ({ getNetworkInfo: jest.fn(), getWifiIdentity: jest.fn() }));
+jest.mock('../src/native/networkTest', () => ({ dnsTest: jest.fn(), latencyTest: jest.fn(), gatewayTest: jest.fn(), downloadTest: jest.fn(), uploadTest: jest.fn(), cancelTests: jest.fn() }));
+jest.mock('../src/native/networkInfo', () => ({ getNetworkInfo: jest.fn(() => Promise.resolve(null)), getWifiIdentity: jest.fn() }));
 jest.mock('../src/native/sensorInfo', () => ({ getSensors: jest.fn(), startSensor: jest.fn(), stopSensor: jest.fn(), onSensorEvent: jest.fn() }));
 jest.mock('../src/native/sensorProbe', () => ({ probeSensors: jest.fn() }));
 

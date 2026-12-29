@@ -4,7 +4,7 @@ import { buildSnapshot, HEALTH_LIMIT, HealthSnapshot } from '../src/core/health'
 function loadStores(saved: Record<string, string | null>) {
   const written: Record<string, string> = {};
   const writes = { count: 0 };
-  let stores!: { settings: any; tests: any; health: any };
+  let stores!: { settings: any; tests: any; health: any; charging: any; storage: any; network: any };
   jest.isolateModules(() => {
     jest.doMock('../src/native/appStorage', () => ({
       appStorage: {
@@ -20,6 +20,9 @@ function loadStores(saved: Record<string, string | null>) {
       settings: require('../src/store/settingsStore').useSettingsStore,
       tests: require('../src/store/testStore').useTestStore,
       health: require('../src/store/healthStore').useHealthStore,
+      charging: require('../src/store/chargingStore').useChargingStore,
+      storage: require('../src/store/storageStore').useStorageStore,
+      network: require('../src/store/networkStore').useNetworkStore,
     };
   });
   return { ...stores, written, writes };
@@ -293,5 +296,281 @@ describe('health store: when the phone storage itself fails', () => {
     expect(store.getState().snapshots).toHaveLength(1);
     expect(() => store.getState().clearHistory()).not.toThrow();
     expect(store.getState().snapshots).toEqual([]);
+  });
+});
+
+// ---- charging history ---------------------------------------------------------------------------------------
+
+import { buildObservation } from '../src/core/charging';
+import { advance, ChargingSession, MAX_SESSIONS } from '../src/core/chargingSession';
+
+const CHARGING_KEY = 'andriodcheck-charging';
+const CMIN = 60_000;
+const crow = (at: number, percent: number, status = 'charging', sources: string[] = ['ac']) =>
+  buildObservation({ percent, status, chargingSources: sources, voltageMv: 4000, temperatureC: 30, currentNowRaw: 1_000_000 } as any, at)!;
+const finishedSession = (offsetMin = 0): ChargingSession => {
+  let a: ChargingSession | null = null;
+  const out: ChargingSession[] = [];
+  for (const [m, p, st, src] of [[0, 50, 'charging', ['ac']], [5, 53, 'charging', ['ac']], [6, 53, 'discharging', []]] as const) {
+    const r = advance(a, crow(T0 + (offsetMin + m) * CMIN, p, st, [...src]), at => `t${at}`);
+    a = r.active;
+    out.push(...r.finished);
+  }
+  return out[0];
+};
+const activeSession = (): ChargingSession => advance(null, crow(T0, 50), () => 'live1').active!;
+const savedCharging = (state: object, version = 1) => ({ [CHARGING_KEY]: JSON.stringify({ state, version }) });
+
+describe('charging store: loading saved data', () => {
+  it('starts with monitoring OFF and no history on first launch', () => {
+    const { charging } = loadStores({});
+    expect(charging.getState()).toMatchObject({ monitoring: false, sessions: [], active: null });
+  });
+
+  it('restores monitoring, history and the running session', () => {
+    const done = finishedSession();
+    const live = activeSession();
+    const { charging } = loadStores(savedCharging({ monitoring: true, sessions: [done], active: live }));
+    expect(charging.getState().monitoring).toBe(true);
+    expect(charging.getState().sessions).toEqual([done]);
+    expect(charging.getState().active).toEqual(live);
+  });
+
+  it('never restores a running session when monitoring is off', () => {
+    const { charging } = loadStores(savedCharging({ monitoring: false, sessions: [], active: activeSession() }));
+    expect(charging.getState().active).toBeNull();
+  });
+
+  it('monitoring is only ever on when saved as exactly true', () => {
+    for (const v of ['true', 1, 'on', {}]) {
+      const { charging } = loadStores(savedCharging({ monitoring: v, sessions: [] }));
+      expect(charging.getState().monitoring).toBe(false);
+    }
+  });
+
+  it('survives corrupted storage and keeps the other stores intact', () => {
+    for (const text of ['{not json', '', 'null', '[]', '42', '"x"', '\u0000']) {
+      const { charging } = loadStores({ [CHARGING_KEY]: text });
+      expect(charging.getState()).toMatchObject({ monitoring: false, sessions: [], active: null });
+    }
+    const { settings, tests, health, charging } = loadStores({
+      'andriodcheck-settings': JSON.stringify({ state: { themeMode: 'dark', refreshMs: 5000 }, version: 1 }),
+      'andriodcheck-health': JSON.stringify({ state: { snapshots: [mkSnap(T0)] }, version: 1 }),
+      [CHARGING_KEY]: '{broken',
+    });
+    expect(settings.getState().themeMode).toBe('dark');
+    expect(health.getState().snapshots).toHaveLength(1);
+    expect(tests.getState().results).toEqual({});
+    expect(charging.getState().sessions).toEqual([]);
+  });
+
+  it('drops invalid sessions, keeps valid ones and caps the list', () => {
+    const good = finishedSession();
+    const { charging } = loadStores(savedCharging({ monitoring: false, sessions: [good, 'x', null, { id: 'bad' }, { ...good, startedAt: 'never' }] }));
+    expect(charging.getState().sessions).toEqual([good]);
+    const many = Array.from({ length: MAX_SESSIONS + 30 }, (_, i) => finishedSession(i * 30));
+    const { charging: c2 } = loadStores(savedCharging({ monitoring: false, sessions: many }));
+    expect(c2.getState().sessions.length).toBeLessThanOrEqual(MAX_SESSIONS);
+  });
+
+  it('a saved "running" session that already has an end is not restored as running', () => {
+    const { charging } = loadStores(savedCharging({ monitoring: true, sessions: [], active: finishedSession() }));
+    expect(charging.getState().active).toBeNull();
+  });
+});
+
+describe('charging store: changing it', () => {
+  it('writes only its own key', () => {
+    const { charging, written } = loadStores({});
+    charging.getState().setMonitoring(true);
+    expect(Object.keys(written)).toEqual([CHARGING_KEY]);
+    expect(JSON.parse(written[CHARGING_KEY]).state.monitoring).toBe(true);
+  });
+
+  it('setting the same value, or an unchanged session, causes no write', () => {
+    const { charging, writes } = loadStores({});
+    charging.getState().setMonitoring(true);
+    const n = writes.count;
+    charging.getState().setMonitoring(true);
+    const live = activeSession();
+    charging.getState().setActive(live);
+    const n2 = writes.count;
+    charging.getState().setActive(live);
+    expect(writes.count).toBe(n2);
+    expect(n2).toBeGreaterThan(n);
+    charging.getState().addFinished([]);
+    expect(writes.count).toBe(n2);
+  });
+
+  it('does not keep a running session while monitoring is off', () => {
+    const { charging } = loadStores({});
+    charging.getState().setActive(activeSession());
+    expect(charging.getState().active).toBeNull();
+  });
+
+  it('switching monitoring off saves the running session as incomplete', () => {
+    const { charging } = loadStores({});
+    charging.getState().setMonitoring(true);
+    charging.getState().setActive(activeSession());
+    charging.getState().setMonitoring(false);
+    expect(charging.getState().active).toBeNull();
+    expect(charging.getState().sessions).toHaveLength(1);
+    expect(charging.getState().sessions[0]).toMatchObject({ endReason: 'monitoringOff' });
+  });
+
+  it('does not store the same finished session twice and keeps at most the maximum', () => {
+    const { charging } = loadStores({});
+    const s = finishedSession();
+    charging.getState().addFinished([s]);
+    charging.getState().addFinished([s]);
+    expect(charging.getState().sessions).toHaveLength(1);
+    charging.getState().addFinished(Array.from({ length: MAX_SESSIONS + 10 }, (_, i) => finishedSession((i + 1) * 30)));
+    expect(charging.getState().sessions).toHaveLength(MAX_SESSIONS);
+  });
+
+  it('clearing removes sessions and the running one, but not monitoring or other stores', () => {
+    const { charging, settings, health } = loadStores({});
+    health.getState().addSnapshot(mkSnap(T0));
+    settings.getState().setThemeMode('dark');
+    charging.getState().setMonitoring(true);
+    charging.getState().addFinished([finishedSession()]);
+    charging.getState().setActive(activeSession());
+    charging.getState().clearHistory();
+    expect(charging.getState()).toMatchObject({ sessions: [], active: null, monitoring: true });
+    expect(health.getState().snapshots).toHaveLength(1);
+    expect(settings.getState().themeMode).toBe('dark');
+    expect(() => charging.getState().clearHistory()).not.toThrow();
+  });
+});
+
+// ---- storage history ----------------------------------------------------------------------------------------
+
+import { STORAGE_HISTORY_LIMIT, StorageSnapshot } from '../src/core/storageHistory';
+
+const STORAGE_KEY = 'andriodcheck-storage';
+const SGB = 1e9;
+const sSnap = (i: number, availGb = 40): StorageSnapshot => ({
+  id: `s${i}`,
+  at: T0 + i * 10 * MIN,
+  source: 'manual',
+  totalBytes: 100 * SGB,
+  usedBytes: (100 - availGb) * SGB,
+  availableBytes: availGb * SGB,
+  usedPercent: 100 - availGb,
+  availablePercent: availGb,
+  appCodeBytes: null,
+  appDataBytes: null,
+  appCacheBytes: null,
+  categories: { available: false, reason: 'test' },
+});
+const savedStorage = (snapshots: unknown, version = 1) => ({ [STORAGE_KEY]: JSON.stringify({ state: { snapshots }, version }) });
+
+describe('storage store: loading saved data', () => {
+  it('starts empty on first launch', () => {
+    expect(loadStores({}).storage.getState().snapshots).toEqual([]);
+  });
+  it('restores saved snapshots newest first', () => {
+    const { storage } = loadStores(savedStorage([sSnap(1), sSnap(3), sSnap(2)]));
+    expect(storage.getState().snapshots.map((s: StorageSnapshot) => s.id)).toEqual(['s3', 's2', 's1']);
+  });
+  it('survives corrupted storage and leaves the other stores alone', () => {
+    for (const text of ['{nope', '', 'null', '[]', '7', '\u0000']) {
+      expect(loadStores({ [STORAGE_KEY]: text }).storage.getState().snapshots).toEqual([]);
+    }
+    const { settings, health, charging, storage } = loadStores({
+      'andriodcheck-settings': JSON.stringify({ state: { themeMode: 'dark' }, version: 1 }),
+      'andriodcheck-health': JSON.stringify({ state: { snapshots: [mkSnap(T0)] }, version: 1 }),
+      [CHARGING_KEY]: JSON.stringify({ state: { monitoring: true, sessions: [] }, version: 1 }),
+      [STORAGE_KEY]: '{broken',
+    });
+    expect(storage.getState().snapshots).toEqual([]);
+    expect(settings.getState().themeMode).toBe('dark');
+    expect(health.getState().snapshots).toHaveLength(1);
+    expect(charging.getState().monitoring).toBe(true);
+  });
+  it('drops bad records, repairs inconsistent ones and caps the list', () => {
+    const lie = { ...sSnap(1), usedBytes: 5, usedPercent: 3 };
+    const { storage } = loadStores(savedStorage([sSnap(2), 'x', null, { id: 'bad' }, { ...sSnap(3), at: 'never' }, lie]));
+    const list: StorageSnapshot[] = storage.getState().snapshots;
+    expect(list.map(s => s.id)).toEqual(['s2', 's1']);
+    expect(list[1].usedBytes).toBe(60 * SGB);
+    const many = Array.from({ length: STORAGE_HISTORY_LIMIT + 40 }, (_, i) => sSnap(i, 30 + (i % 7)));
+    expect(loadStores(savedStorage(many)).storage.getState().snapshots).toHaveLength(STORAGE_HISTORY_LIMIT);
+  });
+  it('data saved by a different version is not trusted (same rule as the health store)', () => {
+    expect(loadStores(savedStorage([sSnap(1)], 9)).storage.getState().snapshots).toEqual([]);
+  });
+});
+
+describe('storage store: changing it', () => {
+  it('writes only its own key', () => {
+    const { storage, written } = loadStores({});
+    expect(storage.getState().addSnapshot(sSnap(1)).added).toBe(true);
+    expect(Object.keys(written)).toEqual([STORAGE_KEY]);
+    expect(JSON.parse(written[STORAGE_KEY]).state.snapshots).toHaveLength(1);
+  });
+  it('a rejected snapshot or an empty clear causes no write', () => {
+    const { storage, writes } = loadStores({});
+    storage.getState().addSnapshot(sSnap(1));
+    const n = writes.count;
+    expect(storage.getState().addSnapshot(sSnap(1)).added).toBe(false);
+    expect(storage.getState().addSnapshot({ ...sSnap(2), at: sSnap(1).at + 1000 }).added).toBe(false); // within 30 s
+    expect(writes.count).toBe(n);
+    storage.getState().clearHistory();
+    const m = writes.count;
+    storage.getState().clearHistory();
+    expect(writes.count).toBe(m);
+  });
+  it('clearing removes only the storage history', () => {
+    const { storage, health, settings } = loadStores({});
+    health.getState().addSnapshot(mkSnap(T0));
+    settings.getState().setThemeMode('dark');
+    storage.getState().addSnapshot(sSnap(1));
+    storage.getState().clearHistory();
+    expect(storage.getState().snapshots).toEqual([]);
+    expect(health.getState().snapshots).toHaveLength(1);
+    expect(settings.getState().themeMode).toBe('dark');
+  });
+});
+
+// ---- network history ----------------------------------------------------------------------------------------
+import { NETWORK_HISTORY_LIMIT, NetworkSnapshot } from '../src/core/networkHistory';
+
+const NETWORK_KEY = 'andriodcheck-network';
+const nSnap = (i: number, o: Record<string, unknown> = {}) => ({
+  id: `n${i}`, at: T0 + i * MIN, source: 'manual', connection: 'wifi', reachability: 'internet', rssiDbm: -60, linkSpeedMbps: 100, frequencyMhz: 5180,
+  latency: null, dns: null, gateway: null, speed: null, changedDuringRun: false, reasons: [], ...o,
+});
+const savedNetwork = (snapshots: unknown[], version = 1) => ({ [NETWORK_KEY]: JSON.stringify({ state: { snapshots }, version }) });
+
+describe('network store: loading saved data', () => {
+  it('starts empty on first launch and restores valid data newest first', () => {
+    expect(loadStores({}).network.getState().snapshots).toEqual([]);
+    expect(loadStores(savedNetwork([nSnap(1), nSnap(3), nSnap(2)])).network.getState().snapshots.map((s: NetworkSnapshot) => s.id)).toEqual(['n3', 'n2', 'n1']);
+  });
+  it('survives corrupted storage and leaves the other stores alone', () => {
+    for (const text of ['{not json', '[]', 'null', '{"state":5,"version":1}', '']) {
+      expect(loadStores({ [NETWORK_KEY]: text }).network.getState().snapshots).toEqual([]);
+    }
+    const { settings, network } = loadStores({ [NETWORK_KEY]: '{oops', 'andriodcheck-settings': JSON.stringify({ state: { themeMode: 'dark', designCapacityMah: null, unitSystem: 'decimal', refreshMs: 2000, temperatureUnit: 'celsius' }, version: 1 }) });
+    expect(network.getState().snapshots).toEqual([]);
+    expect(settings.getState().themeMode).toBe('dark');
+  });
+  it('keeps good records and drops bad ones, and discards a wrong version', () => {
+    const list: NetworkSnapshot[] = loadStores(savedNetwork([nSnap(2), 'x', null, { id: 'bad' }, nSnap(2), { ...nSnap(3), at: 'never' }])).network.getState().snapshots;
+    expect(list.map(s => s.id)).toEqual(['n2']);
+    expect(loadStores(savedNetwork([nSnap(1)], 99)).network.getState().snapshots).toEqual([]);
+  });
+  it('writes only to its own key, caps at the limit, and a refused snapshot causes no write', () => {
+    const { network, written, writes } = loadStores({});
+    network.getState().addSnapshot(nSnap(1));
+    expect(Object.keys(written)).toEqual([NETWORK_KEY]);
+    const n = writes.count;
+    expect(network.getState().addSnapshot(nSnap(1)).added).toBe(false);
+    expect(writes.count).toBe(n);
+    for (let i = 2; i < NETWORK_HISTORY_LIMIT + 5; i++) network.getState().addSnapshot(nSnap(i));
+    expect(network.getState().snapshots).toHaveLength(NETWORK_HISTORY_LIMIT);
+    network.getState().clearHistory();
+    expect(network.getState().snapshots).toEqual([]);
   });
 });

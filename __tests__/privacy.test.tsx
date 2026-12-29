@@ -26,7 +26,7 @@ describe('Privacy policy: health history', () => {
   it('keeps the earlier sections and gives the new last-updated date', async () => {
     const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
     for (const s of ['The short version', 'What the app reads', 'Permissions, and when they are used', 'What is stored on your phone', 'Sharing', 'Changes']) expect(text).toContain(s);
-    expect(text).toContain('Last updated: 29 December 2026 (added Health history, and described the Morse history storage)');
+    expect(text).toContain('Last updated: 29 December 2026 (added Health history, Charging history, Storage history and Network history, described the Morse history storage, and disclosed the Internet permission used only by the Network analyzer tests you start)');
   });
 
   it('describes the Morse history: what is kept, what is not, where, and how to clear it', async () => {
@@ -42,6 +42,33 @@ describe('Privacy policy: health history', () => {
     const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
     expect(text).toContain('no server, no backend and no cloud account');
     expect(text).toContain('Nothing is uploaded, synced or backed up to any cloud');
-    expect(text).toContain('Morse history and Health history exist only on this phone');
+    expect(text).toContain('Morse history, Health history, charging history, storage history and network history exist only on this phone');
+  });
+});
+
+describe('Privacy policy: charging history', () => {
+  it('describes what is saved, that monitoring is off by default, the foreground limit, and how to erase it', async () => {
+    const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
+    expect(text).toContain('Charging history');
+    expect(text).toContain('off until you turn it on');
+    expect(text).toContain('only while the Charging analyzer screen is open and the app is in front');
+    expect(text).toContain('there is no background service and no extra permission');
+    expect(text).toContain('newest 100 sessions');
+    expect(text).toContain('Clear charging history');
+    expect(text).toContain('saved as incomplete');
+  });
+});
+
+describe('Privacy policy: storage analyzer', () => {
+  it('states what is read, what is not, the limits, local-only history and how to clear it', async () => {
+    const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
+    expect(text).toContain('Storage analyzer and storage history');
+    expect(text).toContain('does not open, list, scan, upload, move or delete any of your files');
+    expect(text).toContain('needs no file, media or special-access permission');
+    expect(text).toContain('shown as unavailable');
+    expect(text).toContain('off every time the screen opens');
+    expect(text).toContain('There is no background service');
+    expect(text).toContain('newest 100 snapshots');
+    expect(text).toContain('Clear storage history');
   });
 });
