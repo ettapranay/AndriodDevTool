@@ -26,7 +26,7 @@ describe('Privacy policy: health history', () => {
   it('keeps the earlier sections and gives the new last-updated date', async () => {
     const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
     for (const s of ['The short version', 'What the app reads', 'Permissions, and when they are used', 'What is stored on your phone', 'Sharing', 'Changes']) expect(text).toContain(s);
-    expect(text).toContain('Last updated: 29 December 2026 (added Health history, Charging history, Storage history, Network history, GPS history and Bluetooth history, described the Morse history storage, disclosed the Internet permission used only by the Network analyzer tests you start, explained the location use of the GPS analyzer, and described the Nearby devices permission used only by the Bluetooth analyzer)');
+    expect(text).toContain('Last updated: 29 December 2026 (added Health history, Charging history, Storage history, Network history, GPS history, Bluetooth history, NFC history and USB history, described the Morse history storage, disclosed the Internet permission used only by the Network analyzer tests you start, explained the location use of the GPS analyzer, described the Nearby devices permission used only by the Bluetooth analyzer, described the NFC permission used only by the NFC analyzer, and described the USB analyzer, which needs no permission)');
   });
 
   it('describes the Morse history: what is kept, what is not, where, and how to clear it', async () => {
@@ -42,7 +42,7 @@ describe('Privacy policy: health history', () => {
     const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
     expect(text).toContain('no server, no backend and no cloud account');
     expect(text).toContain('Nothing is uploaded, synced or backed up to any cloud');
-    expect(text).toContain('Morse history, Health history, charging history, storage history, network history, GPS history and Bluetooth history exist only on this phone');
+    expect(text).toContain('Morse history, Health history, charging history, storage history, network history, GPS history, Bluetooth history, NFC history and USB history exist only on this phone');
   });
 });
 

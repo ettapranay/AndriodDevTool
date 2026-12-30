@@ -29,6 +29,8 @@ Everything here comes from the real project files. If something is not in the pr
     - [12.5 Network Analyzer](#125-network-analyzer)
     - [12.6 GPS and GNSS Analyzer](#126-gps-and-gnss-analyzer)
     - [12.7 Bluetooth Analyzer](#127-bluetooth-analyzer)
+    - [12.8 NFC Analyzer](#128-nfc-analyzer)
+    - [12.9 USB and OTG Analyzer](#129-usb-and-otg-analyzer)
 13. [Navigation and the left-side menu](#13-navigation-and-the-left-side-menu)
 14. [Live sensors: how streaming works](#14-live-sensors-how-streaming-works)
 15. [Hardware tests](#15-hardware-tests)
@@ -149,7 +151,7 @@ AndriodCheckRN/
 │       │   SensorDetailScreen.tsx, TestsScreen.tsx, ToolsScreen.tsx, SettingsScreen.tsx
 │       ├── hardware/         # CpuTab, BatteryTab, MemoryTab, NetworkTab, DisplayTab, CameraTab
 │       ├── tests/            # TestRunner + the 17 test screens
-│       ├── tools/            # ToolRunner + the 19 tools (morse/ holds the Morse code module; ChargingAnalyzerTool.tsx, StorageAnalyzerTool.tsx, NetworkAnalyzerTool.tsx, GpsAnalyzerTool.tsx)
+│       ├── tools/            # ToolRunner + the 21 tools (morse/ holds the Morse code module; ChargingAnalyzerTool.tsx, StorageAnalyzerTool.tsx, NetworkAnalyzerTool.tsx, GpsAnalyzerTool.tsx, BluetoothAnalyzerTool.tsx, NfcAnalyzerTool.tsx, UsbAnalyzerTool.tsx)
 │       └── settings/         # AboutScreen (kid guide), PrivacyScreen
 │
 └── android/app/src/main/java/com/pranay/androidcheck/
@@ -483,7 +485,7 @@ return () => { cancelled = true; stop(); sub.remove(); };   // cleanup
 
 ## 9. The native modules (the Kotlin helpers)
 
-There are **15 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
+There are **17 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
 
 | Module name | Kotlin folder | JS functions | Android things it asks | What you see in the app |
 |---|---|---|---|---|
@@ -496,6 +498,8 @@ There are **15 TurboModules** and **1 native view**. All are registered in `Main
 | `NetworkInfo` | `networkinfo/` | `getNetworkInfo`, `getWifiIdentity` | `ConnectivityManager`, `WifiManager`, `TelephonyManager` | Network tab, Network analyzer, Dashboard Network card |
 | `GnssAnalyzer` | `gnss/` | `getStatus`, `startSession`, `stopSession` (+ events `AndriodCheckGnss`) | `LocationManager`, `GnssStatus.Callback`, `LocationListener` (GPS provider only), permission checks | GPS and GNSS analyzer (only while a user-started session runs) |
 | `BluetoothInfo` | `bluetooth/` | `getStatus`, `getBondedDevices`, `startScan`, `stopScan` (+ events `AndriodCheckBluetooth`) | `BluetoothManager`, `BluetoothAdapter`, `BluetoothDevice`, `BluetoothLeScanner`, `ScanCallback`, A2DP/Headset profile proxies, `PackageManager` feature flags; permissions checked with `checkSelfPermission` |
+| `NfcInfo` | `nfc/` | `getStatus`, `startScan`, `stopScan`, `openNfcSettings` (+ events `AndriodCheckNfc`) | `NfcManager`, `NfcAdapter` (`isEnabled`, `isSecureNfcSupported/Enabled`, `isReaderOptionSupported/Enabled`, `enableReaderMode` / `disableReaderMode`), `Tag`, `Ndef`, `NdefFormatable`, `MifareClassic.getSize`, `Settings.ACTION_NFC_SETTINGS`, `PackageManager` feature flags |
+| `UsbInfo` | `usb/` | `getStatus`, `getDevices`, `startMonitoring`, `stopMonitoring`, `requestPermission` (+ events `AndriodCheckUsb`) | `UsbManager` (`getDeviceList`, `hasPermission`, `requestPermission`), `UsbDevice`, `UsbInterface` (descriptor getters only), `PackageManager` feature flags (`FEATURE_USB_HOST`, `FEATURE_USB_ACCESSORY`), `BroadcastReceiver` for `ACTION_USB_DEVICE_ATTACHED` / `DETACHED`, the sticky `BatteryManager` plugged extra. **Never** `openDevice`, `getSerialNumber` or any transfer API |
 | `NetworkTest` | `nettest/` | `dnsTest`, `latencyTest`, `gatewayTest`, `downloadTest`, `uploadTest`, `cancelTests` | `Network.getAllByName`, `Network.socketFactory`, `InetAddress.isReachable`, `Network.openConnection` (all bound to the active network) | Network analyzer tests (user-started only; the only code that uses INTERNET) |
 | `DisplayInfo` | `displayinfo/` | `getDisplayInfo` | `DisplayManager`, `Settings.System` (brightness, timeout) | Display tab |
 | `CameraInfo` | `camerainfo/` | `getCameras` | `CameraManager` (Camera2 characteristics only) | Camera tab |
@@ -659,7 +663,7 @@ flowchart LR
     H --> H1["CPU"] & H2["Battery"] & H3["Memory"] & H4["Network"] & H5["Display"] & H6["Camera"]
     S --> S1["Sensor list"] --> S2["Sensor detail"]
     T --> T1["17 tests (full-screen)"]
-    TL --> TL1["19 tools (full-screen)"]
+    TL --> TL1["21 tools (full-screen)"]
     ST --> ST1["About guide"] & ST2["Privacy"]
 ```
 
@@ -1071,7 +1075,7 @@ Phones differ in which constellations and frequencies they report; indoors there
 
 ### 12.7 Bluetooth Analyzer
 
-A tool (the 19th and last entry in **Tools**, so it is also in the left-side menu's Tools group automatically), a compact **Bluetooth status** card on the Dashboard and a **Bluetooth history** card in Settings. It is **not** a seventh tab.
+A tool (the 19th entry in **Tools**, so it is also in the left-side menu's Tools group automatically), a compact **Bluetooth status** card on the Dashboard and a **Bluetooth history** card in Settings. It is **not** a seventh tab.
 
 #### What it shows
 
@@ -1114,6 +1118,84 @@ Hardware unavailable, Bluetooth disabled, Bluetooth on and available, BLE unsupp
 #### Limits worth knowing
 
 Phones differ in what they report. `neverForLocation` means some beacon-type advertisements may be filtered out by Android on 12+. A device that does not advertise (or advertises rarely) will not appear. RSSI is a rough, noisy guide to distance. Connection state is audio-only. Bluetooth version, chipset, and the phone's own Bluetooth name are not read. A scan cannot test the Bluetooth radio's range or speed.
+
+### 12.8 NFC Analyzer
+
+A tool (the 20th entry in **Tools**, so it is also in the left-side menu's Tools group automatically), a compact **NFC status** card on the Dashboard and an **NFC history** card in Settings. It is **not** another tab.
+
+#### What it shows
+
+- **Overview:** NFC hardware (the `android.hardware.nfc` feature), the adapter, whether NFC is on, the state (On or Off), the Android API level, the scan session state and the last saved diagnostic. The chipset and NFC version are shown as **Unavailable** because Android does not give them to apps; nothing is invented. A phone without NFC is shown as **Unsupported**, which is different from **NFC disabled** (a setting).
+- **Capabilities:** reader mode (offered only while NFC is on, and confirmed only when a scan starts), secure NFC (API 29+), the reader option (API 34+), host card emulation (only "declared by the phone"; the app never emulates anything). Tag technologies and NDEF are **Not measured** until a tag is detected, because Android does not list which technologies the controller supports.
+- **Tag scan (optional):** see below.
+- **Tag details:** the technology names (with a short plain-language note), whether NDEF is present, the NDEF type, its maximum size, the space used, the write state Android reports, the number of records and a coarse kind per record, and capacity only if Android exposes it.
+- **Diagnostics, history and insights**, as in the other analyzers.
+
+#### The scan and its lifecycle
+
+Nothing is scanned when the screen opens (one read of state only). Tap Start NFC scan, read the explanation, tap Continue. `NfcInfoModule.kt` then calls `NfcAdapter.enableReaderMode` for NFC-A/B/F/V on the foreground activity **without** `FLAG_READER_SKIP_NDEF_CHECK` (skipping it would hide the Ndef technology). Android's callback reads only already-cached metadata. **The module never calls `Tag.getId()`, never connects to a tag, never reads or writes a payload, never opens ISO-DEP, never authenticates, formats or emulates.** Record kinds come from the TNF and type field only; URI and text content is never read.
+
+One session exists at a time (`scanId`). A second Start while one is starting or running is ignored; events carrying another scan id are dropped in both Kotlin and JavaScript (stale callbacks). The session ends on: Stop, the 60 second limit (JavaScript clock plus a native 500 ms ticker), leaving the screen, the app leaving the foreground (`onHostPause`), unmounting / `onHostDestroy` / `invalidate`, NFC being switched off, or the activity going away. Each calls `disableReaderMode` (idempotent) and removes the event listener. There is no service and no background NFC use.
+
+#### Opening NFC settings
+
+If NFC is off, the app offers **Open NFC settings** (`ACTION_NFC_SETTINGS`, falling back to `ACTION_WIRELESS_SETTINGS`). If neither can be opened it shows manual steps. The app never enables NFC itself, and changes no Android setting.
+
+#### Checks, insights and history
+
+Eight checks: hardware, adapter, enabled, reader mode, scan readiness, tag detection, tag technologies, NDEF. **Failed** means only "the phone reports it does not have this" (no NFC feature, or a declared feature with no adapter, or Android refusing to start reader mode). NFC switched off is a warning, no tag found is a warning (after at least 10 seconds of scanning) and never a fault, a tag without NDEF is Unavailable ("normal for many tags"), and unsupported hardware makes the scan checks Unavailable, never a failed scan. Insights: hardware unavailable, NFC supported and enabled, supported but disabled, reader mode unavailable, no tag detected, tag detected, tag technology information, NDEF unavailable, state changed since the last saved diagnostic, diagnostic completed, not enough information.
+
+`andriodcheck-nfc`: up to 100 records (newest first), saved **only** when the user taps Save result to history after Run diagnostic: time, Android API level, hardware flags, NFC state, secure NFC / reader option / host card emulation flags and the eight check results. **No tag identifiers, serial numbers, technology lists, tag names or payloads: the record has no field that could hold them.** A record identical to the newest (ignoring id and time) is refused as "unchanged". Loading validates every record, rejects bad ones, drops unknown fields, and discards a wrong version. Clear NFC history asks for confirmation (analyzer and Settings). "Reset settings and results" does not touch it.
+
+#### Privacy
+
+Tag identifiers (UID) and payloads are never read, stored or transmitted. Detected tags exist in memory on the screen only. No link on a tag is ever opened. NFC uses no network.
+
+#### Files
+
+`NativeNfcInfo.ts` and `nfcInfo.ts` in `src/native/`; `nfc/NfcInfoModule.kt` and `NfcInfoPackage.kt`; `core/nfc.ts`, `nfcHistory.ts`, `nfcInsights.ts`; `store/nfcStore.ts`; `hooks/useNfcDiagnostics.ts` (also `useNfcStatus` for the Dashboard: one read, no listener, no timer); `screens/tools/NfcAnalyzerTool.tsx` (+ `NfcAnalyzerModal`).
+
+#### Supported versions and limits worth knowing
+
+`minSdk` 26 is enough: reader mode exists since Android 4.4; secure NFC is read on 29+, the reader option on 34+. The adapter state comes from `isEnabled` only (On or Off); Turning on / Turning off are not exposed to apps by a public API, so they are never reported. Phones differ in what they report. The test phone (POCO C71) declares **no NFC**, so on it only the unsupported state can be verified; tag detection, NFC on/off, reader mode, NDEF and the settings button need an NFC phone and a tag.
+
+### 12.9 USB and OTG Analyzer
+
+A tool (the 21st and last entry in **Tools**, so it is also in the left-side menu's Tools group automatically), a compact **USB status** card on the Dashboard and a **USB history** card in Settings. It is **not** another tab.
+
+#### What it shows
+
+- **Overview:** whether the phone declares USB host support (`android.hardware.usb.host`) and USB accessory support, whether Android gave the app a `UsbManager`, whether any peripheral is attached right now and how many, whether monitoring is on, the Android API level and the last saved diagnostic. **Support is kept separate from connection**: host support with nothing attached is "No device detected", never "Disconnected"; a phone without host support is "Unsupported", not a failed connection.
+- **OTG capability:** Android has no universal OTG flag. The only conclusive evidence is a peripheral that Android has actually enumerated, which proves the port is acting as a host right now. Without one, the screen says **"OTG capability cannot be confirmed from Android hardware information."** The host feature is explained as necessary but not sufficient, and its absence is not treated as proof either way. The screen explains host support, accessory support, OTG, a physical OTG adapter and peripheral detection.
+- **Attached devices and details:** for each device, descriptor information Android already holds: vendor ID and product ID (always shown as `0x` plus four hex digits), device class, subclass and protocol, interface count, per-interface class / subclass / protocol / endpoint count, endpoint total, the manufacturer and product text the device reports (or "Not reported by Android"), and the permission state. The serial number is shown as "Never read by this app".
+- **Categories:** from interface class codes only, never from the name: USB storage (class 0x08), keyboard and mouse (HID boot protocols 1 and 2), HID, audio, camera (video class), network adapter (CDC Ethernet / NCM / MBIM), serial (CDC ACM), hub, other, unknown. A device with several interfaces is shown as a **composite device** with every category listed, not forced into one. Vendor-specific interfaces are "Other" because their meaning is not guessable.
+- **Power and data:** only the charging source from the battery state (what is plugged into the phone) is shown. Negotiated speed, voltage, current, power and data capability are **"Not reported by Android"**; none is invented, no transfer test is run and nothing is written to any device.
+
+#### Monitoring lifecycle
+
+`UsbInfoModule.kt` registers one `BroadcastReceiver` for `ACTION_USB_DEVICE_ATTACHED` and `ACTION_USB_DEVICE_DETACHED` (not exported, so only the system can reach it) between `startMonitoring(sessionId)` and `stopMonitoring()`. There is no polling and no service. The hook starts monitoring when the screen is focused and the app is active, and stops on blur, on the app going to the background, on unmount, and (natively) on `onHostPause`, `onHostDestroy` and `invalidate()`. When the app becomes active again, the list is re-read and a new session starts. Events carry the session id and are dropped if it is not the current one; list results older than the newest request are dropped; the list is deduplicated by device key. Devices already attached when the screen opens are listed by the first read. A selected device that is detached shows a notice and its details are dropped.
+
+#### Permission for one chosen device
+
+Listing needs no permission. The only Android permission API used is `UsbManager.requestPermission`, reached only from the **Check access to this device** button for the one selected device, after an explanation that the app will not open the device, send anything to it, read anything from it or read its serial number. One request at a time (a second tap is ignored, and the native side answers "busy"); the result is resolved exactly once (a duplicate broadcast is ignored); a detach while the dialog is open resolves as "deviceGone". The `PendingIntent` is explicit (limited to this app) and mutable on Android 12+ so Android can fill in the result. Refusing changes nothing and is never reported as a hardware failure. **The app never calls `openDevice`.**
+
+#### Checks, insights and history
+
+Eight checks: USB host hardware support, accessory support, host API, attachment state, attached-device discovery, device permission, interface information and OTG assessment. **Failed** is used only when the phone reports it does not have the thing (no host feature; host declared but no `UsbManager`). No attached device is "Unavailable"; the device checks are "Not tested" when nothing is attached; a refused permission is a warning; OTG is "Passed" only with an attached peripheral and otherwise "Unavailable" with the cannot-be-confirmed text; unsupported hardware makes the connection checks "Unavailable", never failed. Insights: host supported, host unsupported, accessory unavailable, no peripheral attached, peripheral detected, device information available, permission required, device disconnected during inspection, OTG unconfirmed, power information unavailable, state changed since the last saved diagnostic, diagnostic completed, not enough information. None blames a port or cable.
+
+`andriodcheck-usb`: up to 100 records (newest first), saved **only** when the user taps Save result to history after Run diagnostic: time, Android API level, host / accessory / manager flags, the attached-device **count**, the unique device **categories** (for example "storage"), the charging source and the eight check results. **No vendor or product IDs, serial numbers, device names, manufacturer strings, file names or contents: the record has no field that could hold them.** A record identical to the newest (ignoring id and time) is refused as "unchanged". Loading validates every record, rejects bad ones, drops unknown fields, and discards a wrong version. Clear USB history asks for confirmation (analyzer and Settings). "Reset settings and results" does not touch it.
+
+#### Privacy
+
+The app does not read, copy, modify or upload USB storage contents, and never opens a USB device. Attached-device details live in memory on the screen only. Nothing uses the network.
+
+#### Files
+
+`NativeUsbInfo.ts` and `usbInfo.ts` in `src/native/`; `usb/UsbInfoModule.kt` and `UsbInfoPackage.kt`; `core/usb.ts`, `usbHistory.ts`, `usbInsights.ts`; `store/usbStore.ts`; `hooks/useUsbDiagnostics.ts` (also `useUsbStatus` for the Dashboard: one read, no listener, no timer, no permission request); `screens/tools/UsbAnalyzerTool.tsx` (+ `UsbAnalyzerModal`).
+
+#### Supported versions and limits worth knowing
+
+`minSdk` 26 is enough: `UsbManager` and the descriptor getters exist since Android 3.1 / 5.0, the receiver registration uses the exported-flag overload on Android 13+, and the `PendingIntent` is mutable on 12+. Phones differ: many do not declare host support or accessory support, and a port that supports OTG may still not list a device that needs more power than the phone supplies. Android does not expose negotiated speed or power to apps. Real-device detection needs an OTG adapter and a peripheral; the test phone's results below say what was and was not verified.
 
 ## 13. Navigation and the left-side menu
 
@@ -1331,7 +1413,7 @@ If a phone lacks the hardware (for example no barometer), the test shows an "uns
 
 ## 16. Tools (compass, leveler, camera ruler, and more)
 
-19 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
+21 tools, listed in `screens/tools/toolList.ts` and opened by `ToolRunner.tsx` in a full-screen modal.
 
 | Tool | Uses | Notes |
 |---|---|---|
@@ -1481,7 +1563,7 @@ The hand key uses `keyDown` (loops a pure tone, vibrates, torch on) and `keyUp`.
 
 ### 17.1 What is stored
 
-There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **nine** key-value entries:
+There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **eleven** key-value entries:
 
 | "Table" (storage key) | Saved by | What it holds |
 |---|---|---|
@@ -1493,6 +1575,8 @@ There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_s
 | `andriodcheck-storage` | `storageStore.ts` | `snapshots`: the newest 100 storage snapshots (see [Part 12.4](#124-storage-analyzer)) |
 | `andriodcheck-network` | `networkStore.ts` | `snapshots`: the newest 100 network snapshots (see [Part 12.5](#125-network-analyzer)) |
 | `andriodcheck-bluetooth` | `bluetoothStore.ts` | `snapshots`: the newest 100 Bluetooth diagnostic results (adapter state, capability results, check results), never device names, addresses or scan results (see [Part 12.7](#127-bluetooth-analyzer)) |
+| `andriodcheck-nfc` | `nfcStore.ts` | `snapshots`: the newest 100 NFC diagnostic results (NFC state, capability results, check results), never tag identifiers, technologies, names or content (see [Part 12.8](#128-nfc-analyzer)) |
+| `andriodcheck-usb` | `usbStore.ts` | `snapshots`: the newest 100 USB diagnostic results (capability flags, attached-device count, device categories, check results), never vendor or product ids, serial numbers, names or contents (see [Part 12.9](#129-usb-and-otg-analyzer)) |
 | `andriodcheck-gps` | `gpsStore.ts` | `snapshots`: the newest 100 GPS diagnostic results, measurements only, never coordinates (see [Part 12.6](#126-gps-and-gnss-analyzer)) |
 
 Each is stored as one JSON text. There are no relations, joins or foreign keys, because there is nothing to join.
@@ -1618,6 +1702,8 @@ getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return
 | `BLUETOOTH_CONNECT` (Android 12+) | Bluetooth analyzer: reading the paired-device list. Runtime ("Nearby devices"), asked only when you tap Show paired devices, after an explanation. |
 | `BLUETOOTH_SCAN` with `neverForLocation` (Android 12+) | Bluetooth analyzer: the optional nearby BLE scan. Runtime ("Nearby devices"), asked only when you tap Start scan, after an explanation. `neverForLocation` declares that the scan is not used to find your location, so **no location permission is needed on Android 12 and newer**. |
 | `BLUETOOTH`, `BLUETOOTH_ADMIN` (`maxSdkVersion=30`) | Android 11 and older only: the old install-time Bluetooth permissions. On those versions a scan also needs the location permission above, asked only when you tap Start scan. |
+| `NFC` | NFC analyzer: using NFC reader mode for the optional tag scan. A *normal* permission, granted at install, so there is **no prompt**. No location, Bluetooth, storage, internet or background permission is used for NFC. The manifest also declares `uses-feature android.hardware.nfc required="false"` so the app still installs on phones without NFC. |
+| *(none for USB)* | USB analyzer: listing attached devices and listening for plug / unplug needs **no permission**. The manifest declares `uses-feature android.hardware.usb.host` and `android.hardware.usb.accessory` with `required="false"` so the app still installs on phones without them. Android's own per-device USB access dialog appears only if the user taps Check access for one chosen device. No storage, location, Bluetooth, NFC, internet or background permission is used for USB. |
 | `ACTIVITY_RECOGNITION` | The step counter sensor (runtime permission). |
 | `VIBRATE` | The vibration test and Morse vibration. |
 | `CAMERA` | Camera measure tool (runtime permission). |
@@ -1700,7 +1786,7 @@ If the TypeScript spec and the Kotlin class disagree, the build fails. This is a
 
 ## 20. Tests that check the code
 
-Run with `npm test`. There are **43 test files with 960 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+Run with `npm test`. There are **49 test files with 1139 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
 
 | File | Checks |
 |---|---|
@@ -1720,6 +1806,8 @@ Run with `npm test`. There are **43 test files with 960 tests**, all passing at 
 | `healthScreen.test.tsx` | The Health history screen, the chart drawing maths, clearing, automatic recording, and the modal |
 | `dashboardHealth.test.tsx` | The Dashboard card and the side-menu route to Health history |
 | `privacy.test.tsx` | The privacy text for Health history, Charging history, the Morse history, and no cloud upload |
+| `nfcCore.test.ts`, `nfcHistoryInsights.test.ts`, `nfcScreen.test.tsx` | NFC readings (unsupported vs disabled), tag-event cleaning (no ids), the eight checks, history validation/dedupe/limit, insights, and the screen: no auto start, explanation first, start/stop, rapid start/stop, duplicate-session and stale-event guards, stops on leaving/background/unmount/time limit/NFC off, save and confirmed clear |
+| `usbCore.test.ts`, `usbHistoryInsights.test.ts`, `usbScreen.test.tsx` | USB readings (host / accessory / OTG assessment never concluded from the host feature alone), device classification and composite devices, list cleaning (no serials), the eight checks, history validation / dedupe / limit, insights, and the screen: attach, detach, multiple devices, permission granted / denied / device gone / duplicate request, stale list and stale session guards, stop on blur / background / unmount, save and confirmed clear |
 | `storage.test.ts` | Usage maths, the sources, the breakdown honesty rules, snapshot validation and the 100 limit, chart points, every insight rule at its limits |
 | `useStorageInfo.test.tsx` | Reading once, no polling, snapshots and the 30 s rule, automatic recording starting and stopping with focus and app state, cleanup |
 | `storageScreen.test.tsx` | The Storage analyzer screen (all states, light, dark, binary units, clear with confirm), the Tools entry, the Dashboard card and the Settings control |

@@ -587,9 +587,9 @@ describe('Bluetooth analyzer: BLE scan', () => {
 });
 
 describe('integration', () => {
-  it('is the 19th tool, titled Bluetooth analyzer, with no extra tab', () => {
-    expect(TOOLS).toHaveLength(19);
-    expect(TOOLS[TOOLS.length - 1]).toMatchObject({ id: 'bluetooth', title: 'Bluetooth analyzer' });
+  it('is the 19th tool, titled Bluetooth analyzer, with no extra tab (NFC follows it)', () => {
+    expect(TOOLS).toHaveLength(21);
+    expect(TOOLS[18]).toMatchObject({ id: 'bluetooth', title: 'Bluetooth analyzer' });
   });
   it('the Dashboard card asks for nothing and opens the analyzer', async () => {
     const tree = await render(<DashboardScreen />);

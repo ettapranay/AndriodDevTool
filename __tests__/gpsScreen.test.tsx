@@ -369,8 +369,8 @@ describe('GPS history from the screen', () => {
 
 describe('integration', () => {
   const one = (at: number) => ({ id: 'g1', at, durationMs: 1000, inView: 9, used: 6, avgCn0: 30, strongestCn0: 40, weakestCn0: 20, accuracyM: 8, fixObtained: true, ttffMs: 5000, reasons: [] });
-  it('is a tool (19 in total with Bluetooth), with no extra tab', () => {
-    expect(TOOLS).toHaveLength(19);
+  it('is a tool (21 in total with USB), with no extra tab', () => {
+    expect(TOOLS).toHaveLength(21);
     expect(TOOLS.some(t => t.id === 'gps' && t.title === 'GPS and GNSS analyzer')).toBe(true);
   });
   it('the Dashboard card asks for nothing and opens the analyzer', async () => {

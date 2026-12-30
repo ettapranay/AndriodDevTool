@@ -4,7 +4,7 @@ import { buildSnapshot, HEALTH_LIMIT, HealthSnapshot } from '../src/core/health'
 function loadStores(saved: Record<string, string | null>) {
   const written: Record<string, string> = {};
   const writes = { count: 0 };
-  let stores!: { settings: any; tests: any; health: any; charging: any; storage: any; network: any; gps: any; bluetooth: any };
+  let stores!: { settings: any; tests: any; health: any; charging: any; storage: any; network: any; gps: any; bluetooth: any; nfc: any; usb: any };
   jest.isolateModules(() => {
     jest.doMock('../src/native/appStorage', () => ({
       appStorage: {
@@ -25,6 +25,8 @@ function loadStores(saved: Record<string, string | null>) {
       network: require('../src/store/networkStore').useNetworkStore,
       gps: require('../src/store/gpsStore').useGpsStore,
       bluetooth: require('../src/store/bluetoothStore').useBluetoothStore,
+      nfc: require('../src/store/nfcStore').useNfcStore,
+      usb: require('../src/store/usbStore').useUsbStore,
     };
   });
   return { ...stores, written, writes };
@@ -657,5 +659,89 @@ describe('bluetooth store: loading saved data', () => {
     expect(bluetooth.getState().snapshots).toHaveLength(BLUETOOTH_HISTORY_LIMIT);
     bluetooth.getState().clearHistory();
     expect(bluetooth.getState().snapshots).toEqual([]);
+  });
+});
+
+// ---- NFC history ----------------------------------------------------------------------------------------------
+import { NFC_HISTORY_LIMIT, NfcSnapshot } from '../src/core/nfcHistory';
+
+const NFC_KEY = 'andriodcheck-nfc';
+const NFC_CHECKS = { hardware: 'passed', adapter: 'passed', enabled: 'passed', readerMode: 'passed', scanReady: 'passed', tagDetection: 'notTested', tagTech: 'notTested', ndef: 'notTested' };
+const nfcSnap = (i: number, o: Record<string, unknown> = {}) => ({
+  id: `n${i}`, at: T0 + i * MIN, sdk: 35, featureNfc: true, featureHce: true, adapterPresent: true, state: i % 2 ? 'on' : 'off', secureNfcSupported: true, readerOptionSupported: false, checks: NFC_CHECKS, ...o,
+});
+const savedNfc = (snapshots: unknown[], version = 1) => ({ [NFC_KEY]: JSON.stringify({ state: { snapshots }, version }) });
+
+describe('nfc store: loading saved data', () => {
+  it('starts empty and restores valid data newest first', () => {
+    expect(loadStores({}).nfc.getState().snapshots).toEqual([]);
+    expect(loadStores(savedNfc([nfcSnap(1), nfcSnap(3), nfcSnap(2)])).nfc.getState().snapshots.map((s: NfcSnapshot) => s.id)).toEqual(['n3', 'n2', 'n1']);
+  });
+  it('survives corrupted storage without touching the other stores', () => {
+    for (const text of ['{not json', '[]', 'null', '{"state":5,"version":1}', '']) expect(loadStores({ [NFC_KEY]: text }).nfc.getState().snapshots).toEqual([]);
+    const { settings, nfc } = loadStores({ [NFC_KEY]: '{oops', 'andriodcheck-settings': JSON.stringify({ state: { themeMode: 'dark', designCapacityMah: null, unitSystem: 'decimal', refreshMs: 2000, temperatureUnit: 'celsius' }, version: 1 }) });
+    expect(nfc.getState().snapshots).toEqual([]);
+    expect(settings.getState().themeMode).toBe('dark');
+  });
+  it('drops bad records, discards a wrong version, and never keeps tag ids, techs or payloads even if they were saved', () => {
+    const list: NfcSnapshot[] = loadStores(savedNfc([nfcSnap(2), 'x', null, { id: 'bad' }, nfcSnap(2), { ...nfcSnap(3), at: 'never' }, { ...nfcSnap(5), state: 'exploded' }, { ...nfcSnap(6), checks: { hardware: 'passed' } }, { ...nfcSnap(4), uid: '04:A1:B2:C3', tagId: 'x', techs: ['NfcA'], payload: 'https://secret.example', ndef: { records: [] } }])).nfc.getState().snapshots;
+    expect(list.map(s => s.id)).toEqual(['n4', 'n2']);
+    expect(JSON.stringify(list)).not.toMatch(/uid|tagId|04:A1|techs|NfcA|payload|secret|"records"/i);
+    expect(loadStores(savedNfc([nfcSnap(1)], 99)).nfc.getState().snapshots).toEqual([]);
+  });
+  it('writes only to its own key, caps at the limit, refuses unchanged and duplicate results, and clears', () => {
+    const { nfc, written, writes } = loadStores({});
+    nfc.getState().addSnapshot(nfcSnap(1));
+    expect(Object.keys(written)).toEqual([NFC_KEY]);
+    const n = writes.count;
+    expect(nfc.getState().addSnapshot(nfcSnap(1)).added).toBe(false);
+    expect(nfc.getState().addSnapshot(nfcSnap(3, { id: 'same-state' })).added).toBe(false);
+    expect(writes.count).toBe(n);
+    for (let i = 2; i < NFC_HISTORY_LIMIT + 5; i++) nfc.getState().addSnapshot(nfcSnap(i));
+    expect(nfc.getState().snapshots).toHaveLength(NFC_HISTORY_LIMIT);
+    nfc.getState().clearHistory();
+    expect(nfc.getState().snapshots).toEqual([]);
+  });
+});
+
+// ---- USB history ----------------------------------------------------------------------------------------------
+import { USB_HISTORY_LIMIT, UsbSnapshot } from '../src/core/usbHistory';
+
+const USB_KEY = 'andriodcheck-usb';
+const USB_CHECKS = { hostHw: 'passed', accessoryHw: 'unavailable', hostApi: 'passed', attachment: 'unavailable', discovery: 'notTested', permission: 'notTested', interfaces: 'notTested', otg: 'unavailable' };
+const usbSnap = (i: number, o: Record<string, unknown> = {}) => ({
+  id: `u${i}`, at: T0 + i * MIN, sdk: 35, featureHost: true, featureAccessory: false, managerAvailable: true, deviceCount: i % 2, categories: i % 2 ? ['storage'] : [], plugged: 'none', checks: USB_CHECKS, ...o,
+});
+const savedUsb = (snapshots: unknown[], version = 1) => ({ [USB_KEY]: JSON.stringify({ state: { snapshots }, version }) });
+
+describe('usb store: loading saved data', () => {
+  it('starts empty and restores valid data newest first', () => {
+    expect(loadStores({}).usb.getState().snapshots).toEqual([]);
+    expect(loadStores(savedUsb([usbSnap(1), usbSnap(3), usbSnap(2)])).usb.getState().snapshots.map((s: UsbSnapshot) => s.id)).toEqual(['u3', 'u2', 'u1']);
+  });
+  it('survives corrupted storage without touching the other stores', () => {
+    for (const text of ['{not json', '[]', 'null', '{"state":5,"version":1}', '']) expect(loadStores({ [USB_KEY]: text }).usb.getState().snapshots).toEqual([]);
+    const { settings, usb } = loadStores({ [USB_KEY]: '{oops', 'andriodcheck-settings': JSON.stringify({ state: { themeMode: 'dark', designCapacityMah: null, unitSystem: 'decimal', refreshMs: 2000, temperatureUnit: 'celsius' }, version: 1 }) });
+    expect(usb.getState().snapshots).toEqual([]);
+    expect(settings.getState().themeMode).toBe('dark');
+  });
+  it('drops bad records, discards a wrong version, and never keeps ids, serials, names or file info even if they were saved', () => {
+    const list: UsbSnapshot[] = loadStores(savedUsb([usbSnap(2), 'x', null, { id: 'bad' }, usbSnap(2), { ...usbSnap(3), at: 'never' }, { ...usbSnap(5), plugged: 'exploded' }, { ...usbSnap(6), checks: { hostHw: 'passed' } }, { ...usbSnap(4), vendorId: 1234, productId: 5678, serial: 'SN123', deviceName: 'My Drive', files: ['secret.txt'] }])).usb.getState().snapshots;
+    expect(list.map(s => s.id)).toEqual(['u4', 'u2']);
+    expect(JSON.stringify(list)).not.toMatch(/vendor|product|serial|SN123|My Drive|secret|files|deviceName/i);
+    expect(loadStores(savedUsb([usbSnap(1)], 99)).usb.getState().snapshots).toEqual([]);
+  });
+  it('writes only to its own key, caps at the limit, refuses unchanged and duplicate results, and clears', () => {
+    const { usb, written, writes } = loadStores({});
+    usb.getState().addSnapshot(usbSnap(1));
+    expect(Object.keys(written)).toEqual([USB_KEY]);
+    const n = writes.count;
+    expect(usb.getState().addSnapshot(usbSnap(1)).added).toBe(false);
+    expect(usb.getState().addSnapshot(usbSnap(3, { id: 'same-state' })).added).toBe(false);
+    expect(writes.count).toBe(n);
+    for (let i = 2; i < USB_HISTORY_LIMIT + 5; i++) usb.getState().addSnapshot(usbSnap(i));
+    expect(usb.getState().snapshots).toHaveLength(USB_HISTORY_LIMIT);
+    usb.getState().clearHistory();
+    expect(usb.getState().snapshots).toEqual([]);
   });
 });

@@ -26,6 +26,13 @@
     <!-- Not required, so the app still installs on a phone without Bluetooth. -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- NFC analyzer. A normal permission (granted at install, no prompt). Reader mode is switched on only while you run an NFC scan in the foreground. -->
+    <uses-permission android:name="android.permission.NFC" />
+    <!-- Not required, so the app still installs on a phone without NFC. -->
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <!-- USB analyzer: no permission is needed to list devices. Both features are optional so the app installs on phones without USB host or accessory support. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
     <!-- Runtime-only, asked when the user starts the Microphone test. Audio is never recorded or sent. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 

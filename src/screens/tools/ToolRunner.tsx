@@ -9,6 +9,8 @@ import { ChargingAnalyzerTool } from './ChargingAnalyzerTool';
 import { StorageAnalyzerTool } from './StorageAnalyzerTool';
 import { NetworkAnalyzerTool } from './NetworkAnalyzerTool';
 import { BluetoothAnalyzerTool } from './BluetoothAnalyzerTool';
+import { NfcAnalyzerTool } from './NfcAnalyzerTool';
+import { UsbAnalyzerTool } from './UsbAnalyzerTool';
 import { GpsAnalyzerTool } from './GpsAnalyzerTool';
 import { MorseTool } from './morse/MorseTool';
 import { AltimeterTool, GForceTool, LightMeterTool, MetalDetectorTool, PedometerTool, SlopeMeterTool, SoundMeterTool } from './SensorTools';
@@ -32,7 +34,9 @@ export type ToolId =
   | 'storage'
   | 'network'
   | 'gps'
-  | 'bluetooth';
+  | 'bluetooth'
+  | 'nfc'
+  | 'usb';
 
 const COMPONENTS: Record<ToolId, React.ComponentType<{ onClose: () => void }>> = {
   compass: CompassTool,
@@ -54,6 +58,8 @@ const COMPONENTS: Record<ToolId, React.ComponentType<{ onClose: () => void }>> =
   network: NetworkAnalyzerTool,
   gps: GpsAnalyzerTool,
   bluetooth: BluetoothAnalyzerTool,
+  nfc: NfcAnalyzerTool,
+  usb: UsbAnalyzerTool,
 };
 
 /** Opens one tool full-screen over the tab bar. Back button / gesture closes it. */

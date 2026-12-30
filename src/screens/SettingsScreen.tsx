@@ -14,6 +14,8 @@ import { useStorageStore } from '../store/storageStore';
 import { useNetworkStore } from '../store/networkStore';
 import { useGpsStore } from '../store/gpsStore';
 import { useBluetoothStore } from '../store/bluetoothStore';
+import { useNfcStore } from '../store/nfcStore';
+import { useUsbStore } from '../store/usbStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTestStore } from '../store/testStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -63,6 +65,10 @@ export function SettingsScreen() {
   const clearGps = useGpsStore(x => x.clearHistory);
   const btCount = useBluetoothStore(x => x.snapshots.length);
   const clearBt = useBluetoothStore(x => x.clearHistory);
+  const nfcCount = useNfcStore(x => x.snapshots.length);
+  const clearNfc = useNfcStore(x => x.clearHistory);
+  const usbCount = useUsbStore(x => x.snapshots.length);
+  const clearUsb = useUsbStore(x => x.clearHistory);
 
   // Android Back returns from About / Privacy to the settings list.
   useEffect(() => {
@@ -82,6 +88,16 @@ export function SettingsScreen() {
     Alert.alert('Clear charging history?', 'This erases every saved charging session on this phone. It cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: () => clearCharging() },
+    ]);
+  const confirmClearUsb = () =>
+    Alert.alert('Clear USB history?', 'This erases every saved USB diagnostic on this phone. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: () => clearUsb() },
+    ]);
+  const confirmClearNfc = () =>
+    Alert.alert('Clear NFC history?', 'This erases every saved NFC diagnostic on this phone. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: () => clearNfc() },
     ]);
   const confirmClearBt = () =>
     Alert.alert('Clear Bluetooth history?', 'This erases every saved Bluetooth diagnostic on this phone. It cannot be undone.', [
@@ -221,6 +237,28 @@ export function SettingsScreen() {
         </Text>
         <View style={{ marginTop: spacing.md }}>
           <Button label="Clear Bluetooth history" variant="danger" onPress={confirmClearBt} disabled={btCount === 0} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="NFC history">
+        <MetricRow label="Saved results" value={`${nfcCount} (newest 100 are kept)`} />
+        <Text style={[typography.label, styles.note, { color: t.textMuted }]}>
+          Results are saved only when you tap Save result to history after running an NFC diagnostic. They hold the NFC state and the capability and check results,
+          never tag identifiers, technology lists or content. Nothing is scanned or monitored in the background.
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Clear NFC history" variant="danger" onPress={confirmClearNfc} disabled={nfcCount === 0} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="USB history">
+        <MetricRow label="Saved results" value={`${usbCount} (newest 100 are kept)`} />
+        <Text style={[typography.label, styles.note, { color: t.textMuted }]}>
+          Results are saved only when you tap Save result to history after running a USB diagnostic. They hold capability flags, how many devices were attached,
+          the kinds of device and the check results, never vendor or product ids, serial numbers, names or file information. Nothing is monitored in the background.
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Clear USB history" variant="danger" onPress={confirmClearUsb} disabled={usbCount === 0} />
         </View>
       </InfoCard>
 

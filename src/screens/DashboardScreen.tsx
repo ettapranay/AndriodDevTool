@@ -25,6 +25,13 @@ import { StorageAnalyzerModal } from './tools/StorageAnalyzerTool';
 import { NetworkAnalyzerModal } from './tools/NetworkAnalyzerTool';
 import { GpsAnalyzerModal } from './tools/GpsAnalyzerTool';
 import { BluetoothAnalyzerModal } from './tools/BluetoothAnalyzerTool';
+import { NfcAnalyzerModal } from './tools/NfcAnalyzerTool';
+import { UsbAnalyzerModal } from './tools/UsbAnalyzerTool';
+import { useUsbStatus } from '../hooks/useUsbDiagnostics';
+import { useUsbStore } from '../store/usbStore';
+import { useNfcStatus } from '../hooks/useNfcDiagnostics';
+import { useNfcStore } from '../store/nfcStore';
+import { NFC_STATE_LABEL } from '../core/nfc';
 import { useBluetoothStatus } from '../hooks/useBluetoothDiagnostics';
 import { useBluetoothStore } from '../store/bluetoothStore';
 import { STATE_LABEL } from '../core/bluetooth';
@@ -61,6 +68,14 @@ export function DashboardScreen() {
   // One read of Bluetooth state (no listener, no timer, no permission request, no scan).
   const bt = useBluetoothStatus(focused && !btOpen);
   const btLast = useBluetoothStore(s => s.snapshots[0] ?? null);
+  const [nfcOpen, setNfcOpen] = useState(false);
+  // One read of NFC state (no listener, no timer, no scan).
+  const nfc = useNfcStatus(focused && !nfcOpen);
+  const nfcLast = useNfcStore(s => s.snapshots[0] ?? null);
+  const [usbOpen, setUsbOpen] = useState(false);
+  // One read of USB state (no listener, no timer, no permission request, no device access).
+  const usb = useUsbStatus(focused && !usbOpen);
+  const usbLast = useUsbStore(s => s.snapshots[0] ?? null);
   // One local poller only: it pauses while the analyzer is open (the analyzer reads the connection itself).
   const net = useNetworkMonitor(Math.max(3000, refreshMs), focused && !networkOpen);
   const chargingMonitoring = useChargingStore(s => s.monitoring);
@@ -219,6 +234,31 @@ export function DashboardScreen() {
         </View>
       </InfoCard>
 
+      <InfoCard title="NFC status">
+        <Text style={[typography.body, { color: t.text }]}>
+          {`NFC: ${!nfc.read ? '...' : !nfc.status ? 'Unavailable' : !nfc.status.featureNfc || !nfc.status.adapterPresent ? 'Not supported by this phone' : NFC_STATE_LABEL[nfc.status.state]}`}
+        </Text>
+        <Text style={[typography.label, { color: t.textMuted }]}>
+          {nfcLast ? `Last saved diagnostic: ${formatDateTime(nfcLast.at)}.` : 'No saved diagnostic. Nothing is scanned until you start a scan.'}
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Open NFC analyzer" variant="secondary" onPress={() => setNfcOpen(true)} />
+        </View>
+      </InfoCard>
+
+      <InfoCard title="USB status">
+        <Text style={[typography.body, { color: t.text }]}>
+          {`USB host: ${!usb.read ? '...' : !usb.status ? 'Unavailable' : usb.status.featureHost ? 'Declared' : 'Not declared by this phone'}`}
+        </Text>
+        <Text style={[typography.label, { color: t.textMuted }]}>
+          {!usb.status ? 'Nothing is read until Android answers.' : !usb.status.featureHost ? 'Attached peripherals are not listed to apps.' : usb.status.deviceCount === null ? 'Attached devices: Unavailable.' : `Attached devices: ${usb.status.deviceCount}.`}
+          {usbLast ? ` Last saved diagnostic: ${formatDateTime(usbLast.at)}.` : ' No saved diagnostic. Nothing is monitored until you open the analyzer.'}
+        </Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Button label="Open USB analyzer" variant="secondary" onPress={() => setUsbOpen(true)} />
+        </View>
+      </InfoCard>
+
       <View style={styles.row}>
         <Tile title="RAM">
           <RingGauge percent={status ? percent(ramUsed, status.totalRamBytes) : 0} />
@@ -297,6 +337,8 @@ export function DashboardScreen() {
     <NetworkAnalyzerModal visible={networkOpen} onClose={() => setNetworkOpen(false)} focused={focused} />
     <GpsAnalyzerModal visible={gpsOpen} onClose={() => setGpsOpen(false)} focused={focused} />
     <BluetoothAnalyzerModal visible={btOpen} onClose={() => setBtOpen(false)} focused={focused} />
+    <NfcAnalyzerModal visible={nfcOpen} onClose={() => setNfcOpen(false)} focused={focused} />
+    <UsbAnalyzerModal visible={usbOpen} onClose={() => setUsbOpen(false)} focused={focused} />
     </Screen>
   );
 }

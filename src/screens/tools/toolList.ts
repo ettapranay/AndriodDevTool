@@ -20,6 +20,8 @@ export const TOOLS: { id: ToolId; title: string; summary: string; uses: string }
   { id: 'network', title: 'Network analyzer', summary: 'Connection, Wi-Fi link, addresses and tests you start yourself', uses: 'Reads the connection Android reports; tests use the internet only when you start them' },
   { id: 'gps', title: 'GPS and GNSS analyzer', summary: 'Satellites, signal strength, fix and accuracy', uses: 'Uses location only while you run a session; never saves or sends your position' },
   { id: 'bluetooth', title: 'Bluetooth analyzer', summary: 'Adapter, capabilities, paired devices and an optional BLE scan', uses: 'Reads what Android reports; scans only while you run a scan; saves no device names or addresses' },
+  { id: 'nfc', title: 'NFC analyzer', summary: 'NFC hardware, state and an optional tag scan', uses: 'Reads what Android reports; scans only while you run a scan; never reads tag ids or content and saves none' },
+  { id: 'usb', title: 'USB & OTG analyzer', summary: 'USB host support, attached devices and diagnostics', uses: 'Reads what Android reports; only lists devices, never opens them or reads serial numbers or files; saves no device ids' },
 ];
 
 export const isToolId = (id: string): id is ToolId => TOOLS.some(t => t.id === id);
