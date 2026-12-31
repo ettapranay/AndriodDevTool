@@ -1,15 +1,19 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { DarkTheme, DefaultTheme, NavigationContainer, Theme } from '@react-navigation/native';
 import { Icon, IconName } from '../components/Icon';
 import { SideMenu } from '../components/SideMenu';
+import { AlfredModal } from '../screens/alfred/AlfredScreen';
+import { syncReminders } from '../hooks/alfredRuntime';
 import { navigationRef } from './navigationRef';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { HardwareScreen } from '../screens/HardwareScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { TestsScreen } from '../screens/TestsScreen';
 import { ToolsScreen } from '../screens/ToolsScreen';
+import { useWindowClass } from '../theme/responsive';
 import { useTheme } from '../theme/ThemeProvider';
+import { tabBarLayout } from './responsiveNavigation';
 import { SensorsStack } from './SensorsStack';
 
 export type RootTabParamList = {
@@ -34,6 +38,11 @@ const ICONS: Record<keyof RootTabParamList, IconName> = {
 
 export function RootNavigator() {
   const t = useTheme();
+  const w = useWindowClass();
+  // Once at start-up: set any reminder Android lost (for example after a force-stop) again. Reads nothing else and asks nothing.
+  useEffect(() => {
+    syncReminders().catch(() => {});
+  }, []);
   const base = t.isDark ? DarkTheme : DefaultTheme;
   const navTheme: Theme = {
     ...base,
@@ -52,6 +61,7 @@ export function RootNavigator() {
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
+          ...tabBarLayout(w.cls, w.height),
           tabBarActiveTintColor: t.primary,
           tabBarInactiveTintColor: t.textMuted,
           tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
@@ -69,6 +79,7 @@ export function RootNavigator() {
         <Tab.Screen name="Settings" component={SettingsScreen} />
       </Tab.Navigator>
       <SideMenu />
+      <AlfredModal />
     </NavigationContainer>
   );
 }

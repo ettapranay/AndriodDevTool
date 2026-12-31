@@ -31,7 +31,7 @@ import { realUsbDeps, UsbDeps, useUsbDiagnostics } from '../../hooks/useUsbDiagn
 import type { UsbDeviceInfo } from '../../native/usbInfo';
 import { useUsbStore } from '../../store/usbStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame } from './ToolFrame';
 
 type Props = { onClose: () => void; focused?: boolean; deps?: UsbDeps };
@@ -307,5 +307,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { gap: spacing.md },
   touch: { minHeight: 48 },
-  card: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
+  card: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
 });

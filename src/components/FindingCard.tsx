@@ -4,7 +4,7 @@ import { formatDateTime } from '../core/format';
 import type { FindingSeverity } from '../core/health';
 import { Palette } from '../theme/colors';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../theme/tokens';
 import { MetricRow } from './MetricRow';
 
 /** Severity always has a symbol and a word, never colour alone. */
@@ -50,6 +50,6 @@ export function FindingCard({ f }: { f: FindingView }) {
 }
 
 const styles = StyleSheet.create({
-  finding: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md },
-  badge: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
+  finding: { borderWidth: borderWidth.thin, borderRadius: radius.lg, padding: spacing.md },
+  badge: { borderWidth: borderWidth.thin, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
 });

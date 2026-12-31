@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../theme/tokens';
 
 /** Small outlined pill for tags such as ABIs or CPU features. */
 export function Chip({ label }: { label: string }) {
@@ -25,7 +25,7 @@ export function ChipRow({ labels }: { labels: string[] }) {
 
 const styles = StyleSheet.create({
   chip: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: borderWidth.thin,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: 4,

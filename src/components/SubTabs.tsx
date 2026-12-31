@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { radius, spacing, TOUCH, typography } from '../theme/tokens';
 
 type Props<K extends string> = {
   tabs: { key: K; label: string }[];
@@ -38,6 +38,6 @@ export function SubTabs<K extends string>({ tabs, selected, onSelect }: Props<K>
 
 const styles = StyleSheet.create({
   row: { gap: spacing.sm, paddingBottom: spacing.xs },
-  tab: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.pill },
+  tab: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.pill },
   label: { fontWeight: '600' },
 });

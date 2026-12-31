@@ -18,6 +18,7 @@ import {
 import { useBackCamera } from '../../hooks/useBackCamera';
 import { useTestSensor } from '../../hooks/useTestSensor';
 import AndriodCameraPreview from '../../native/AndriodCameraPreviewNativeComponent';
+import { inputStyle } from '../../components/FormField';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame, ToolProps } from './ToolFrame';
@@ -221,7 +222,7 @@ export function CameraMeasureTool({ onClose }: ToolProps) {
                   placeholder="for example 100"
                   placeholderTextColor={t.textMuted}
                   accessibilityLabel="Distance to the object in centimetres"
-                  style={{ borderWidth: 1, borderColor: t.border, borderRadius: radius.md, padding: spacing.md, color: t.text, fontSize: 18 }}
+                  style={inputStyle(t)}
                 />
               </View>
             ) : (
@@ -241,7 +242,7 @@ export function CameraMeasureTool({ onClose }: ToolProps) {
                   placeholder="for example 140"
                   placeholderTextColor={t.textMuted}
                   accessibilityLabel="Camera height above the floor in centimetres"
-                  style={{ borderWidth: 1, borderColor: t.border, borderRadius: radius.md, padding: spacing.md, color: t.text, fontSize: 18 }}
+                  style={inputStyle(t)}
                 />
                 <MetricRow label="Camera aimed" value={pitch != null ? `${pitch.toFixed(1)}° below level` : '...'} />
                 <MetricRow label="Usable angle" value={`${FLOOR_MIN_DEG}° to ${FLOOR_MAX_DEG}° below level`} />

@@ -6,6 +6,7 @@ import { currentTab, navigationRef } from '../navigation/navigationRef';
 import type { RootTabParamList } from '../navigation/RootNavigator';
 import { HARDWARE_TABS } from '../screens/hardware/hardwareTabs';
 import { TOOLS } from '../screens/tools/toolList';
+import { useAlfredUi } from '../store/alfredStores';
 import { MenuIntent, useMenuStore } from '../store/menuStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme/tokens';
@@ -115,6 +116,20 @@ export function SideMenu() {
             <Text style={[typography.label, { color: t.textMuted }]}>Go anywhere in the app</Text>
           </View>
           <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Alfred, your assistant"
+              onPress={() => {
+                setOpen(false);
+                useAlfredUi.getState().show('chat');
+              }}
+              style={({ pressed }) => [styles.row, { backgroundColor: t.surfaceAlt, opacity: pressed ? 0.7 : 1 }]}>
+              <Icon name="alfred" color={t.primary} size={22} />
+              <View style={styles.alfredText}>
+                <Text style={[typography.heading, { color: t.primary }]}>Alfred</Text>
+                <Text style={[typography.label, { color: t.textMuted }]}>Voice and chat assistant, tasks and notes</Text>
+              </View>
+            </Pressable>
             {GROUPS.map(g => {
               const isOpen = expanded === g.tab;
               const active = here === g.tab;
@@ -165,5 +180,6 @@ const styles = StyleSheet.create({
   panel: { position: 'absolute', left: 0, top: 0, bottom: 0, borderTopRightRadius: radius.lg, borderBottomRightRadius: radius.lg, elevation: 16 },
   head: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, marginHorizontal: spacing.sm, borderRadius: radius.md },
+  alfredText: { flex: 1 },
   sub: { paddingVertical: spacing.sm + 2, paddingRight: spacing.lg },
 });

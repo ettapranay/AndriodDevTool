@@ -40,6 +40,7 @@ import { useResettable } from '../../hooks/useResettable';
 import { useWaitingHint } from '../../hooks/useWaitingHint';
 import { useTestSensor } from '../../hooks/useTestSensor';
 import { onMicLevel } from '../../native/hardwareTest';
+import { inputStyle } from '../../components/FormField';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, spacing, typography } from '../../theme/tokens';
 import { StreamProblem } from '../tests/MoreTests';
@@ -392,7 +393,7 @@ export function PedometerTool({ onClose }: ToolProps) {
             placeholder="for example 70"
             placeholderTextColor={t.textMuted}
             accessibilityLabel="Stride length in centimetres"
-            style={{ borderWidth: 1, borderColor: t.border, borderRadius: radius.md, padding: spacing.md, color: t.text, fontSize: 18 }}
+            style={inputStyle(t)}
           />
           <StreamProblem stream={stream} permissionText='Android requires the "Physical activity" permission to read the step counter.' />
           <View style={{ marginTop: spacing.md }}>
@@ -454,7 +455,7 @@ export function AltimeterTool({ onClose }: ToolProps) {
             placeholder="for example 1013"
             placeholderTextColor={t.textMuted}
             accessibilityLabel="Sea-level pressure in hectopascals"
-            style={{ borderWidth: 1, borderColor: t.border, borderRadius: radius.md, padding: spacing.md, color: t.text, fontSize: 18 }}
+            style={inputStyle(t)}
           />
           <MetricRow label="Height above sea level" value={absolute != null ? `${fix(absolute, 0)} m` : sea > 0 ? 'pressure out of range' : 'enter pressure above'} />
           <StreamProblem stream={stream} />

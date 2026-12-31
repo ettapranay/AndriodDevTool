@@ -5,8 +5,9 @@ import { Segmented } from '../../../components/Segmented';
 import { encodeText, searchReference } from '../../../core/morse';
 import { searchQCodes } from '../../../core/qcodes';
 import { useMorsePlayer } from '../../../hooks/useMorsePlayer';
+import { inputStyle } from '../../../components/FormField';
 import { useTheme } from '../../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../../theme/tokens';
 import { SpeedControls } from './MorseControls';
 
 type Kind = 'morse' | 'q';
@@ -60,7 +61,7 @@ export function ReferencePanel() {
           accessibilityLabel="Search"
           placeholder={kind === 'morse' ? 'Search a character or a Morse code, like K or -.-' : 'Search a Q-code or its meaning…'}
           placeholderTextColor={t.textMuted}
-          style={[styles.search, typography.body, { color: t.text, borderColor: t.border, backgroundColor: t.surfaceAlt }]}
+          style={[inputStyle(t), styles.search]}
         />
         <View style={{ marginTop: spacing.md }}>
           <SpeedControls />
@@ -122,8 +123,8 @@ const styles = StyleSheet.create({
   rowTop: { alignItems: 'flex-start' },
   codeCol: { width: 52 },
   grow: { flex: 1 },
-  search: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, marginTop: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  search: { marginTop: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: borderWidth.divider },
   play: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 2, borderRadius: radius.pill },
   pattern: { fontSize: 20, fontWeight: '700', letterSpacing: 3, flex: 1 },
   char: { width: 36, textAlign: 'center' },

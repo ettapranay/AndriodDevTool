@@ -1,7 +1,7 @@
 import React from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'dashboard' | 'hardware' | 'sensors' | 'tests' | 'tools' | 'settings';
+export type IconName = 'dashboard' | 'hardware' | 'sensors' | 'tests' | 'tools' | 'settings' | 'alfred';
 
 type Props = { name: IconName; size?: number; color: string };
 
@@ -42,6 +42,12 @@ export function Icon({ name, size = 24, color }: Props) {
         <>
           <Rect x="3" y="8" width="18" height="8" rx="1.5" {...p} />
           <Path d="M7 8v3M11 8v4M15 8v3M19 8v4" {...p} />
+        </>
+      )}
+      {name === 'alfred' && (
+        <>
+          <Path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16h-7.5L7 19.5V16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5z" {...p} />
+          <Path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" {...p} strokeWidth={2.6} />
         </>
       )}
       {name === 'settings' && (

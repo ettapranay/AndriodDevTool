@@ -4,8 +4,9 @@ import { InfoCard } from '../../../components/InfoCard';
 import { decodeMorse, encodeText } from '../../../core/morse';
 import { useMorsePlayer } from '../../../hooks/useMorsePlayer';
 import { copyText, pasteText } from '../../../native/morsePlayer';
+import { inputStyle } from '../../../components/FormField';
 import { useTheme } from '../../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../../theme/tokens';
+import { spacing, typography } from '../../../theme/tokens';
 import { OutputChips, Pill, SpeedControls, Transport } from './MorseControls';
 
 type Direction = 'textToMorse' | 'morseToText';
@@ -86,7 +87,7 @@ export function TranslatePanel() {
           accessibilityLabel={`${inputLabel} input`}
           placeholder={direction === 'textToMorse' ? 'Enter the text that should be translated to Morse code.' : 'Enter Morse code: letters separated by spaces, words by "/".'}
           placeholderTextColor={t.textMuted}
-          style={[styles.input, typography.body, { color: t.text, borderColor: t.border, backgroundColor: t.surfaceAlt }]}
+          style={[inputStyle(t), styles.input]}
         />
         <View style={[styles.row, { marginTop: spacing.sm }]}>
           <Pill label="Paste" onPress={paste} />
@@ -143,7 +144,7 @@ export function TranslatePanel() {
 }
 
 const styles = StyleSheet.create({
-  input: { minHeight: 110, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.md, textAlignVertical: 'top', marginTop: spacing.xs },
+  input: { minHeight: 110, textAlignVertical: 'top', marginTop: spacing.xs },
   output: { marginTop: spacing.xs, minHeight: 48 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   swapRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

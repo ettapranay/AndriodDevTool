@@ -33,8 +33,18 @@
     <!-- USB analyzer: no permission is needed to list devices. Both features are optional so the app installs on phones without USB host or accessory support. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
-    <!-- Runtime-only, asked when the user starts the Microphone test. Audio is never recorded or sent. -->
+    <!-- Runtime-only. Asked when the user starts the Microphone test or taps Alfred's microphone button. Audio is never recorded or sent by this app. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Alfred reminders. Android 13+: asked at runtime, only when the user saves a reminder. Without it the reminder stays saved but Android shows no notification. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alfred reminders: lets saved reminders be set again after the phone restarts. A normal permission (no prompt). No exact-alarm access is used. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Alfred: lets the app see whether a speech-recognition service and a Text-to-Speech engine are installed (Android 11+ package visibility). -->
+    <queries>
+      <intent><action android:name="android.speech.RecognitionService" /></intent>
+      <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
 
     <application
       android:name=".MainApplication"
@@ -57,5 +67,15 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+      <!-- Alfred reminders. The alarm receiver is private to this app; the boot receiver listens only for restart / app update. -->
+      <receiver android:name=".alfred.AlfredReminderReceiver" android:exported="false" />
+      <receiver android:name=".alfred.AlfredBootReceiver" android:exported="true">
+        <intent-filter>
+          <action android:name="android.intent.action.BOOT_COMPLETED" />
+          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+          <action android:name="android.intent.action.TIME_SET" />
+        </intent-filter>
+      </receiver>
     </application>
 </manifest>

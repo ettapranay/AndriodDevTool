@@ -29,7 +29,7 @@ import { networkInsights } from '../../core/networkInsights';
 import { NetworkTestDeps, realNetworkDeps, useNetworkAnalyzer } from '../../hooks/useNetworkAnalyzer';
 import { useNetworkStore } from '../../store/networkStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame } from './ToolFrame';
 
 type Props = { onClose: () => void; focused?: boolean; deps?: NetworkTestDeps };
@@ -384,8 +384,8 @@ export function NetworkAnalyzerModal({ visible, onClose, focused = true }: { vis
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  badge: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start', marginVertical: spacing.sm },
+  badge: { borderWidth: borderWidth.thin, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start', marginVertical: spacing.sm },
   list: { gap: spacing.md },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
-  snap: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
+  snap: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
 });

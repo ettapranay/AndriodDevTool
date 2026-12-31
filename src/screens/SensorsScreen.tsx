@@ -7,7 +7,7 @@ import { groupSensors, isStreamable, missingKeySensors, sensorTitle } from '../c
 import { useSensorList } from '../hooks/useSensorList';
 import type { SensorsStackParamList } from '../navigation/SensorsStack';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../theme/tokens';
 
 type Props = NativeStackScreenProps<SensorsStackParamList, 'SensorList'>;
 
@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: borderWidth.thin,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },

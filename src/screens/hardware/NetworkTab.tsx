@@ -215,7 +215,7 @@ function RevealRow({
             <Text style={[typography.body, { color: t.text, fontWeight: '600' }]} selectable>
               {value ?? 'Not provided'}
             </Text>
-            <Pressable accessibilityRole="button" onPress={onHide} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={onHide} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}>
               <Text style={[typography.label, { color: t.primary }]}>HIDE</Text>
             </Pressable>
           </>
@@ -225,7 +225,7 @@ function RevealRow({
             accessibilityLabel={`Show ${label}`}
             onPress={onShow}
             disabled={state.kind === 'loading'}
-            hitSlop={8}
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
             style={[styles.showButton, { backgroundColor: t.surfaceAlt }]}>
             <Text style={[typography.label, { color: t.primary }]}>
               {state.kind === 'loading' ? '...' : 'SHOW'}

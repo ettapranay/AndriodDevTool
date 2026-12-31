@@ -8,7 +8,7 @@ import { Outcome, outcomeLabel, summarize, TestDef, TESTS, TestId } from '../cor
 import { useMenuStore } from '../store/menuStore';
 import { useTestStore } from '../store/testStore';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../theme/tokens';
 import { TestRunner } from './tests/TestRunner';
 
 function Badge({ outcome }: { outcome: Outcome | null }) {
@@ -22,14 +22,14 @@ function Badge({ outcome }: { outcome: Outcome | null }) {
   );
 }
 
-function Row({ def, outcome, detail, at, onPress }: { def: TestDef; outcome: Outcome | null; detail?: string; at?: number; onPress: () => void }) {
+function Row({ def, outcome, detail, at, onPress, last }: { last?: boolean; def: TestDef; outcome: Outcome | null; detail?: string; at?: number; onPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${def.title}: ${outcome ? outcomeLabel[outcome] : 'not tested'}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, { borderColor: t.border, opacity: pressed ? 0.7 : 1 }]}>
+      style={({ pressed }) => [styles.row, last ? styles.lastRow : null, { borderColor: t.border, opacity: pressed ? 0.7 : 1 }]}>
       <View style={styles.rowText}>
         <Text style={[typography.heading, { color: t.text }]}>{def.title}</Text>
         <Text style={[typography.label, { color: t.textMuted }]}>
@@ -71,10 +71,11 @@ export function TestsScreen() {
           or felt it work: the app cannot measure screens, speakers, vibration or the flash itself.
         </Text>
       </InfoCard>
-      <InfoCard>
-        {TESTS.map(def => (
+      <InfoCard flush>
+        {TESTS.map((def, i) => (
           <Row
             key={def.id}
+            last={i === TESTS.length - 1}
             def={def}
             outcome={results[def.id]?.outcome ?? null}
             detail={results[def.id]?.detail}
@@ -98,9 +99,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: borderWidth.divider,
     gap: spacing.md,
   },
+  lastRow: { borderBottomWidth: 0 },
   rowText: { flex: 1, gap: 2 },
-  badge: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
+  badge: { borderWidth: borderWidth.thin, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
 });

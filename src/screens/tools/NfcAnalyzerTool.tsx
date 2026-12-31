@@ -30,7 +30,7 @@ import { formatDateTime } from '../../core/format';
 import { NfcDeps, realNfcDeps, useNfcDiagnostics } from '../../hooks/useNfcDiagnostics';
 import { useNfcStore } from '../../store/nfcStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame } from './ToolFrame';
 
 type Props = { onClose: () => void; focused?: boolean; deps?: NfcDeps };
@@ -294,5 +294,5 @@ export function NfcAnalyzerModal({ visible, onClose, focused = true }: { visible
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { gap: spacing.md },
-  card: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
+  card: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { radius, spacing, TOUCH, typography } from '../theme/tokens';
 
 type Props<K extends string | number> = {
   options: { key: K; label: string }[];
@@ -32,6 +32,6 @@ export function Segmented<K extends string | number>({ options, selected, onSele
 }
 
 const styles = StyleSheet.create({
-  segment: { flexDirection: 'row', borderRadius: radius.pill, padding: 4 },
-  item: { flex: 1, alignItems: 'center', paddingVertical: spacing.sm + 2, borderRadius: radius.pill },
+  segment: { flexDirection: 'row', borderRadius: radius.pill, padding: spacing.xs },
+  item: { flex: 1, alignItems: 'center', minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.pill },
 });

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { cellIndex } from '../../core/hwtests';
 import { useTestStore } from '../../store/testStore';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import type { TestProps } from './TestFrame';
 
 const COLS = 6;
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   flexRow: { flex: 1, flexDirection: 'row' },
   grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { borderWidth: StyleSheet.hairlineWidth, borderColor: '#111' },
+  cell: { borderWidth: borderWidth.thin, borderColor: '#111' },
   bar: { backgroundColor: '#10171B', padding: spacing.lg, gap: spacing.sm },
   barText: { color: '#E8EEF1', textAlign: 'center' },
   row: { flexDirection: 'row', gap: spacing.sm },

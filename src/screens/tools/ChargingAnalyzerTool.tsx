@@ -29,7 +29,7 @@ import { useChargingStore } from '../../store/chargingStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { Palette } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame } from './ToolFrame';
 
 type Props = { onClose: () => void; focused?: boolean; deps?: ChargingDeps };
@@ -341,10 +341,10 @@ export function ChargingAnalyzerModal({ visible, onClose, focused = true }: { vi
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  badge: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
-  warn: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm, gap: spacing.xs },
+  badge: { borderWidth: borderWidth.thin, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
+  warn: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm, gap: spacing.xs },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   list: { gap: spacing.md },
-  session: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
+  session: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 });

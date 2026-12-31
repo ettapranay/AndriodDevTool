@@ -21,8 +21,9 @@ import {
 } from '../../../core/morseLearn';
 import { useMorsePlayer } from '../../../hooks/useMorsePlayer';
 import { useMorseStore } from '../../../store/morseStore';
+import { inputStyle } from '../../../components/FormField';
 import { useTheme } from '../../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../../theme/tokens';
 import { Pill, SpeedControls } from './MorseControls';
 
 const MODES: { key: LearnMode; label: string; hint: string }[] = [
@@ -335,7 +336,7 @@ function LearnSession({ settings, onFinish, onExit }: { settings: LearnSettings;
                 accessibilityLabel="Type your answer"
                 placeholder={q.direction === 'morseToText' ? 'Type the character' : 'Type dots and dashes, like .-'}
                 placeholderTextColor={t.textMuted}
-                style={[styles.input, typography.heading, { color: t.text, borderColor: t.border, backgroundColor: t.surfaceAlt }]}
+                style={[inputStyle(t), typography.heading, styles.input]}
               />
               <View style={styles.rowTopSm}>
                 <Pill label="Check" tone="primary" disabled={!typed.trim()} onPress={() => submit(typed)} />
@@ -384,10 +385,10 @@ const styles = StyleSheet.create({
   bigPrompt: { fontSize: 32 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  choice: { borderWidth: 1.5, borderRadius: radius.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, minWidth: 100, flexGrow: 1, alignItems: 'center' },
-  hist: { paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  choice: { borderWidth: borderWidth.selected, borderRadius: radius.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, minWidth: 100, flexGrow: 1, alignItems: 'center' },
+  hist: { paddingVertical: spacing.sm, borderBottomWidth: borderWidth.divider },
   prompt: { fontSize: 44, fontWeight: '700', letterSpacing: 4, textAlign: 'center', paddingVertical: spacing.lg },
   track: { height: 8, borderRadius: radius.pill, overflow: 'hidden', marginTop: spacing.sm },
   fill: { height: 8, borderRadius: radius.pill },
-  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.md, textAlign: 'center' },
+  input: { textAlign: 'center' },
 });

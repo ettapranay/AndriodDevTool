@@ -33,6 +33,8 @@ class MainApplication : Application(), ReactApplication {
           add(com.pranay.androidcheck.appstorage.AppStoragePackage())
           add(com.pranay.androidcheck.camerapreview.CameraPreviewPackage())
           add(com.pranay.androidcheck.morseplayer.MorsePlayerPackage())
+          add(com.pranay.androidcheck.alfred.AlfredVoicePackage())
+          add(com.pranay.androidcheck.alfred.AlfredRemindersPackage())
         },
     )
   }

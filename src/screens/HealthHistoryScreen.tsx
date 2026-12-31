@@ -27,7 +27,7 @@ import { useHealthStore } from '../store/healthStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { Palette } from '../theme/colors';
 import { useTheme } from '../theme/ThemeProvider';
-import { spacing, typography } from '../theme/tokens';
+import { borderWidth, spacing, typography } from '../theme/tokens';
 
 const RANGES: { key: HistoryRange; label: string }[] = [
   { key: '7d', label: '7 days' },
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: spacing.md },
   list: { gap: spacing.md },
   axis: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
-  runRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.sm },
+  runRow: { borderTopWidth: borderWidth.divider, paddingVertical: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   bottom: { marginTop: spacing.sm },
 });

@@ -28,7 +28,7 @@ import { gpsInsights } from '../../core/gpsInsights';
 import { GpsDeps, realGpsDeps, useGpsDiagnostics } from '../../hooks/useGpsDiagnostics';
 import { useGpsStore } from '../../store/gpsStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame } from './ToolFrame';
 
 type Props = { onClose: () => void; focused?: boolean; deps?: GpsDeps };
@@ -365,5 +365,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { gap: spacing.md },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
-  sat: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
+  sat: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
 });

@@ -26,7 +26,8 @@ describe('Privacy policy: health history', () => {
   it('keeps the earlier sections and gives the new last-updated date', async () => {
     const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
     for (const s of ['The short version', 'What the app reads', 'Permissions, and when they are used', 'What is stored on your phone', 'Sharing', 'Changes']) expect(text).toContain(s);
-    expect(text).toContain('Last updated: 29 December 2026 (added Health history, Charging history, Storage history, Network history, GPS history, Bluetooth history, NFC history and USB history, described the Morse history storage, disclosed the Internet permission used only by the Network analyzer tests you start, explained the location use of the GPS analyzer, described the Nearby devices permission used only by the Bluetooth analyzer, described the NFC permission used only by the NFC analyzer, and described the USB analyzer, which needs no permission)');
+    expect(text).toContain('Last updated: 30 December 2026 (added Alfred, the assistant, with its microphone, notification and start-up permissions');
+    expect(text).toContain('earlier: added Health history, Charging history, Storage history, Network history, GPS history, Bluetooth history, NFC history and USB history');
   });
 
   it('describes the Morse history: what is kept, what is not, where, and how to clear it', async () => {
@@ -42,7 +43,7 @@ describe('Privacy policy: health history', () => {
     const text = textOf(await renderScreen(<PrivacyScreen onBack={() => {}} />));
     expect(text).toContain('no server, no backend and no cloud account');
     expect(text).toContain('Nothing is uploaded, synced or backed up to any cloud');
-    expect(text).toContain('Morse history, Health history, charging history, storage history, network history, GPS history, Bluetooth history, NFC history and USB history exist only on this phone');
+    expect(text).toContain('Morse history, Health history, charging history, storage history, network history, GPS history, Bluetooth history, NFC history, USB history and Alfred\'s conversation, tasks, notes and reminders exist only on this phone');
   });
 });
 
@@ -70,5 +71,16 @@ describe('Privacy policy: storage analyzer', () => {
     expect(text).toContain('There is no background service');
     expect(text).toContain('newest 100 snapshots');
     expect(text).toContain('Clear storage history');
+  });
+});
+
+describe('Privacy: Alfred', () => {
+  it('describes the assistant honestly: local engine, provider may use the network, no audio kept', async () => {
+    const tree = await renderScreen(<PrivacyScreen onBack={() => {}} />);
+    const text = textOf(tree);
+    expect(text).toMatch(/Alfred, the assistant/);
+    expect(text).toMatch(/speech recognition/i);
+    expect(text).toMatch(/not necessarily offline|its own settings|own settings/i);
+    expect(text).toMatch(/Notifications/);
   });
 });

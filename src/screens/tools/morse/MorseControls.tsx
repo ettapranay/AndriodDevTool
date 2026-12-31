@@ -5,7 +5,7 @@ import { MAX_TONE_HZ, MIN_TONE_HZ } from '../../../core/morseLearn';
 import { PlayerStatus } from '../../../hooks/useMorsePlayer';
 import { useMorseStore } from '../../../store/morseStore';
 import { useTheme } from '../../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../../theme/tokens';
+import { radius, spacing, TOUCH, typography } from '../../../theme/tokens';
 
 /** Small rounded button used all over the Morse screens. */
 export function Pill({
@@ -139,7 +139,7 @@ export function Transport({
 const styles = StyleSheet.create({
   semibold: { fontWeight: '600' },
   valueBox: { minWidth: 84, textAlign: 'center' },
-  pill: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', minHeight: 40 },
+  pill: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', minHeight: TOUCH },
   flex: { flex: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   stepper: { flex: 1, minWidth: 150 },

@@ -23,7 +23,7 @@ export function ToolsScreen() {
   return (
     <>
       <Screen title="Tools" subtitle="Handy things your phone's sensors can do">
-        <InfoCard>
+        <InfoCard flush>
           {TOOLS.map((tool, i) => (
             <Pressable
               key={tool.id}

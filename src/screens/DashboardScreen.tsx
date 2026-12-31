@@ -6,6 +6,7 @@ import { InfoCard } from '../components/InfoCard';
 import { LiveChart } from '../components/LiveChart';
 import { MetricRow } from '../components/MetricRow';
 import { RingGauge } from '../components/RingGauge';
+import { GridItem } from '../components/layout';
 import { Screen } from '../components/Screen';
 import { formatDateTime, formatDuration, formatPatchDate, percent } from '../core/format';
 import { useBytesFormatter } from '../hooks/useBytesFormatter';
@@ -14,8 +15,9 @@ import { khzToMhz } from '../core/cpu';
 import { useCpuMonitor } from '../hooks/useCpuMonitor';
 import { useLiveStatus, useStaticInfo } from '../hooks/useDeviceInfo';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../theme/tokens';
 import { formatTemperature } from '../core/settings';
+import { useAlfredUi } from '../store/alfredStores';
 import { useMenuStore } from '../store/menuStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { FullDiagnosisModal } from './FullDiagnosisScreen';
@@ -87,6 +89,7 @@ export function DashboardScreen() {
   useEffect(() => {
     if (intent?.kind === 'dashboard' && focused) {
       if (intent.id === 'health') setHealthOpen(true);
+      if (intent.id === 'diagnosis') setDiagnosisOpen(true);
       clearIntent();
     }
   }, [intent, focused, clearIntent]);
@@ -111,7 +114,9 @@ export function DashboardScreen() {
     : null;
 
   return (
-    <Screen title="Dashboard" subtitle="Live overview of this device">
+    <>
+    <Screen title="Dashboard" subtitle="Live overview of this device" grid>
+      <GridItem full>
       <InfoCard>
         <Text style={[typography.title, { color: t.primary }]}>
           {info ? `${info.manufacturer} ${info.model}` : 'Reading device...'}
@@ -130,6 +135,15 @@ export function DashboardScreen() {
         />
         <MetricRow label="Uptime" value={status ? formatDuration(status.uptimeMs) : PENDING} />
         <MetricRow label="Deep sleep" value={status ? formatDuration(deepSleepMs) : PENDING} />
+      </InfoCard>
+      </GridItem>
+
+      <InfoCard title="Alfred, your assistant">
+        <Text style={[typography.body, { color: t.textMuted, marginBottom: spacing.md }]}>
+          Talk or type to Alfred: switch the flashlight, ask about your battery and storage, open any screen, and keep your tasks, notes and reminders. It works on
+          your phone, with no account and no internet.
+        </Text>
+        <Button label="Open Alfred" onPress={() => useAlfredUi.getState().show('chat')} />
       </InfoCard>
 
       <InfoCard title="Full diagnosis">
@@ -259,6 +273,7 @@ export function DashboardScreen() {
         </View>
       </InfoCard>
 
+      <GridItem full>
       <View style={styles.row}>
         <Tile title="RAM">
           <RingGauge percent={status ? percent(ramUsed, status.totalRamBytes) : 0} />
@@ -280,6 +295,7 @@ export function DashboardScreen() {
           </Text>
         </Tile>
       </View>
+      </GridItem>
 
       <InfoCard title="Battery">
         <MetricRow
@@ -330,6 +346,7 @@ export function DashboardScreen() {
           ))}
         </View>
       </InfoCard>
+    </Screen>
     <FullDiagnosisModal visible={diagnosisOpen} onClose={() => setDiagnosisOpen(false)} />
     <HealthHistoryModal visible={healthOpen} onClose={() => setHealthOpen(false)} focused={focused} />
     <ChargingAnalyzerModal visible={chargingOpen} onClose={() => setChargingOpen(false)} focused={focused} />
@@ -339,7 +356,7 @@ export function DashboardScreen() {
     <BluetoothAnalyzerModal visible={btOpen} onClose={() => setBtOpen(false)} focused={focused} />
     <NfcAnalyzerModal visible={nfcOpen} onClose={() => setNfcOpen(false)} focused={focused} />
     <UsbAnalyzerModal visible={usbOpen} onClose={() => setUsbOpen(false)} focused={focused} />
-    </Screen>
+    </>
   );
 }
 
@@ -359,7 +376,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: borderWidth.thin,
     padding: spacing.lg,
   },
   caption: { marginTop: spacing.sm, textAlign: 'center' },

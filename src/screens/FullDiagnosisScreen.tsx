@@ -12,7 +12,7 @@ import { HealthDeps, realDeps as realHealthDeps, useHealthSnapshot } from '../ho
 import { useTestStore } from '../store/testStore';
 import { Palette } from '../theme/colors';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../theme/tokens';
 
 const MARK: Record<CheckStatus, string> = { passed: '✓', warning: '!', failed: '✕', unavailable: '–' };
 
@@ -218,12 +218,12 @@ export function FullDiagnosisModal({ visible, onClose }: { visible: boolean; onC
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  row: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
+  row: { borderRadius: radius.lg, borderWidth: borderWidth.thin, padding: spacing.lg },
   rowHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   rowTitle: { flex: 1 },
   inline: { flexDirection: 'row', alignItems: 'center' },
   details: { marginTop: spacing.md },
-  badge: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
+  badge: { borderWidth: borderWidth.thin, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
   track: { height: 10, borderRadius: radius.pill, overflow: 'hidden' },
   fill: { height: 10, borderRadius: radius.pill },
   buttons: { flexDirection: 'row', gap: spacing.md },

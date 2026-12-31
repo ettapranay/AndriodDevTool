@@ -25,6 +25,9 @@ export const MIC_EVENT = 'AndriodCheckMic';
 
 export const getCapabilities = () => NativeHardwareTest.getCapabilities() as Promise<TestCapabilities>;
 export const setTorch = (on: boolean) => NativeHardwareTest.setTorch(on) as Promise<TorchResult>;
+export type TorchState = { supported: boolean; state: 'on' | 'off' | 'unavailable' | 'unknown' };
+export const setTorchHold = (on: boolean) => NativeHardwareTest.setTorchHold(on) as Promise<TorchResult>;
+export const getTorchState = () => NativeHardwareTest.getTorchState() as Promise<TorchState>;
 export const vibrate = (ms: number) => NativeHardwareTest.vibrate(ms) as Promise<SimpleResult>;
 export const cancelVibration = () => NativeHardwareTest.cancelVibration();
 export const playTone = (channel: 'left' | 'right' | 'both', hz: number, ms: number) =>

@@ -10,6 +10,10 @@ export interface Spec extends TurboModule {
   getCapabilities(): Promise<Object>;
   /** Resolves { ok, systemConfirmed, message? }. systemConfirmed = Android reported the torch state changed. */
   setTorch(on: boolean): Promise<Object>;
+  /** Like setTorch, but the light stays on while the app is in the background (Alfred's flashlight command). */
+  setTorchHold(on: boolean): Promise<Object>;
+  /** Reads the real torch state from Android. Resolves { supported, state: 'on' | 'off' | 'unavailable' | 'unknown' }. */
+  getTorchState(): Promise<Object>;
   /** Resolves { ok, message? }. */
   vibrate(durationMs: number): Promise<Object>;
   cancelVibration(): void;

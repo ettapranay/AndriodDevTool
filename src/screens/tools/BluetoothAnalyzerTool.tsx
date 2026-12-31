@@ -32,7 +32,7 @@ import { formatDateTime } from '../../core/format';
 import { BluetoothDeps, realBluetoothDeps, useBluetoothDiagnostics } from '../../hooks/useBluetoothDiagnostics';
 import { useBluetoothStore } from '../../store/bluetoothStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame } from './ToolFrame';
 
 type Props = { onClose: () => void; focused?: boolean; deps?: BluetoothDeps };
@@ -313,5 +313,5 @@ export function BluetoothAnalyzerModal({ visible, onClose, focused = true }: { v
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { gap: spacing.md },
-  card: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
+  card: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
 });

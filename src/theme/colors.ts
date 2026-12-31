@@ -12,6 +12,17 @@ export type Palette = {
   warning: string;
   danger: string;
   success: string;
+  /** Informational blue-teal, used for "command executed" and neutral notices. */
+  info: string;
+  /** Tinted backgrounds for status surfaces (notices, badges, message kinds). */
+  infoContainer: string;
+  successContainer: string;
+  warningContainer: string;
+  dangerContainer: string;
+  /** Scrim behind dialogs and the side menu. */
+  overlay: string;
+  /** Colour of card shadows. */
+  shadow: string;
   isDark: boolean;
 };
 
@@ -30,6 +41,13 @@ export const lightPalette: Palette = {
   warning: '#7A5900',
   danger: '#B3261E',
   success: '#1B7F4B',
+  info: '#0B5CAD',
+  infoContainer: '#E3EEFB',
+  successContainer: '#DDF3E6',
+  warningContainer: '#FBF0D2',
+  dangerContainer: '#FBE4E2',
+  overlay: 'rgba(8,20,26,0.55)',
+  shadow: '#0B2530',
   isDark: false,
 };
 
@@ -47,5 +65,12 @@ export const darkPalette: Palette = {
   warning: '#F5BF48',
   danger: '#FFB4AB',
   success: '#6FE3A0',
+  info: '#8EC5FF',
+  infoContainer: '#16293D',
+  successContainer: '#14301F',
+  warningContainer: '#35290D',
+  dangerContainer: '#3B1A18',
+  overlay: 'rgba(0,0,0,0.65)',
+  shadow: '#000000',
   isDark: true,
 };

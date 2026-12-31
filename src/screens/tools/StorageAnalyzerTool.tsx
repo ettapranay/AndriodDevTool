@@ -16,7 +16,7 @@ import { describeStorageCapture, realStorageDeps, STORAGE_AUTO_INTERVALS, Storag
 import { useSettingsStore } from '../../store/settingsStore';
 import { useStorageStore } from '../../store/storageStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 import { ToolFrame } from './ToolFrame';
 
 type Props = { onClose: () => void; focused?: boolean; deps?: StorageDeps };
@@ -325,6 +325,6 @@ const styles = StyleSheet.create({
   gap: { marginTop: spacing.xs },
   list: { gap: spacing.md },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
-  snap: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
+  snap: { borderWidth: borderWidth.thin, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 });

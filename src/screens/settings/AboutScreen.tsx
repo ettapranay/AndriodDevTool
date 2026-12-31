@@ -7,7 +7,7 @@ import { GUIDE, GuideSection } from '../../core/guide';
 import { fromNullable } from '../../core/readable';
 import { getAppInfo } from '../../native/appStorage';
 import { useTheme } from '../../theme/ThemeProvider';
-import { radius, spacing, typography } from '../../theme/tokens';
+import { borderWidth, radius, spacing, typography } from '../../theme/tokens';
 
 const LIBRARIES = [
   'React Native (MIT)',
@@ -100,12 +100,12 @@ export function AboutScreen({ onBack }: { onBack: () => void }) {
 
 const styles = StyleSheet.create({
   toggleAll: { alignSelf: 'flex-start', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2, borderRadius: radius.pill },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg, overflow: 'hidden' },
+  card: { borderWidth: borderWidth.thin, borderRadius: radius.lg, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.lg, gap: spacing.md },
   headText: { flex: 1 },
   body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.sm },
   intro: { marginBottom: spacing.xs },
-  item: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.sm, gap: 2 },
+  item: { borderTopWidth: borderWidth.divider, paddingTop: spacing.sm, gap: 2 },
   term: { fontWeight: '700' },
   lib: { paddingVertical: 2 },
 });

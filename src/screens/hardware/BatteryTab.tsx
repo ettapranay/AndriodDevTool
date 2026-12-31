@@ -17,6 +17,7 @@ import { formatDuration } from '../../core/format';
 import { fromNullable, unavailable } from '../../core/readable';
 import { useBatteryMonitor } from '../../hooks/useBatteryMonitor';
 import { useSettingsStore } from '../../store/settingsStore';
+import { inputStyle } from '../../components/FormField';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, spacing, typography } from '../../theme/tokens';
 import { formatTemperature } from '../../core/settings';
@@ -175,11 +176,7 @@ export function BatteryTab({ active }: { active: boolean }) {
           keyboardType="number-pad"
           placeholder="e.g. 5000"
           placeholderTextColor={t.textMuted}
-          style={[
-            typography.body,
-            styles.input,
-            { color: t.text, borderColor: t.border, backgroundColor: t.surfaceAlt },
-          ]}
+          style={inputStyle(t)}
           accessibilityLabel="Battery design capacity in milliamp hours"
         />
         {designMah != null && estimatedMah != null && (
@@ -210,12 +207,6 @@ const styles = StyleSheet.create({
   rows: { marginTop: spacing.sm },
   note: { marginTop: spacing.sm },
   inputLabel: { marginTop: spacing.md, marginBottom: spacing.xs },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-  },
   track: { height: 10, borderRadius: radius.pill, overflow: 'hidden', marginTop: spacing.md },
   fill: { height: '100%', borderRadius: radius.pill },
 });

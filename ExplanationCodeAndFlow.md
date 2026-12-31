@@ -485,7 +485,7 @@ return () => { cancelled = true; stop(); sub.remove(); };   // cleanup
 
 ## 9. The native modules (the Kotlin helpers)
 
-There are **17 TurboModules** and **1 native view**. All are registered in `MainApplication.kt`.
+There are **19 TurboModules** and **1 native view** (the two newest, `AlfredVoice` and `AlfredReminders`, belong to Alfred and are described in section 22). All are registered in `MainApplication.kt`.
 
 | Module name | Kotlin folder | JS functions | Android things it asks | What you see in the app |
 |---|---|---|---|---|
@@ -1563,7 +1563,7 @@ The hand key uses `keyDown` (loops a pure tone, vibrates, torch on) and `keyUp`.
 
 ### 17.1 What is stored
 
-There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **eleven** key-value entries:
+There is **no SQL database**. Android's `SharedPreferences` file `andriodcheck_store` holds **sixteen** key-value entries (eleven for the tools and five for Alfred, listed in section 22):
 
 | "Table" (storage key) | Saved by | What it holds |
 |---|---|---|
@@ -1695,6 +1695,8 @@ getItem: (key) => { try { return NativeAppStorage.getItem(key); } catch { return
 
 | Permission | Why |
 |---|---|
+| `POST_NOTIFICATIONS` | Android 13+: show Alfred's reminder notifications. Asked only when a reminder is saved. |
+| `RECEIVE_BOOT_COMPLETED` | Put Alfred's saved reminders back after the phone restarts or the app is updated. |
 | `ACCESS_NETWORK_STATE` | Know what kind of connection is active (reads state only). |
 | `ACCESS_WIFI_STATE` | Wi-Fi link details (speed, frequency). |
 | `INTERNET` | **Only** for the Network analyzer tests the user starts and confirms (DNS lookup, latency, speed test). Added in Phase L; before it the release app had no internet permission. No test starts by itself and nothing uses it in the background. |
@@ -1786,7 +1788,7 @@ If the TypeScript spec and the Kotlin class disagree, the build fails. This is a
 
 ## 20. Tests that check the code
 
-Run with `npm test`. There are **49 test files with 1139 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+Run with `npm test`. There are **63 test files with 1,514 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
 
 | File | Checks |
 |---|---|
@@ -1836,7 +1838,95 @@ Real example of why tests help: the compass test originally let a **flat** phone
 
 ---
 
-## 22. Glossary
+## 22. Alfred, the built-in assistant
+
+Alfred is a local voice and chat assistant inside AndriodCheck. It is opened from the top row of the left menu or the "Alfred, your assistant" card on the Dashboard. It is **not** a seventh tab: it is a full-screen layer (`AlfredModal`, mounted in `RootNavigator` beside `SideMenu`).
+
+### 22.1 How a message flows
+
+1. You type, or tap the microphone. Recognised speech is put in the message box so you can edit it before sending (setting "Send spoken text straight away" skips that).
+2. `useAlfred` passes the text to the engine in `src/core/alfred/engine.ts` (`createAlfred(deps)`). The engine is plain TypeScript with injected dependencies, so it is tested without a phone.
+3. `text.ts` normalises the text (case, punctuation, small speech errors). `intents.ts` holds an ordered table of intent matchers; the engine runs the handler for the first match. Ambiguous or dangerous actions are never run silently: deletes always ask for confirmation, and unclear requests get a question back.
+4. Handlers call phone features through `AlfredDeps` (built in `src/hooks/alfredRuntime.ts`): torch, battery, device info, navigation, tasks, notes, reminders.
+5. The reply is saved to the chat and, if voice answers are on, spoken.
+
+Anything the engine does not understand gets the fixed fallback sentence. Alfred is not a general chatbot and never claims to use the internet.
+
+### 22.2 Native modules
+
+| Module | What it does |
+|---|---|
+| `AlfredVoice` | Android `SpeechRecognizer` (only after you tap the mic; stops on Stop, when you leave Alfred, in the background, or on destroy) and `TextToSpeech` (rate, volume, stop). Reports availability and errors honestly. |
+| `AlfredReminders` | `AlarmManager.setAndAllowWhileIdle` (inexact alarms, no exact-alarm permission) plus a notification channel. Reminders are mirrored in a private preferences file so `AlfredBootReceiver` can restore them after a reboot. |
+| `HardwareTest` (extended) | The existing torch code, now with `setTorchHold` (keep the torch on while the app is in the background) and `getTorchState` (the real state from Android's torch callback). |
+
+### 22.3 Saved data
+
+Five new keys, all validated when loaded (bad records are dropped, never crash): `andriodcheck-alfred-settings`, `-chat` (newest 200 messages only), `-tasks`, `-notes`, `-reminders`. The chat limit never removes tasks, notes or reminders. No audio is stored.
+
+### 22.4 Reminders honestly
+
+Reminders use inexact alarms, so Android may deliver them a little late and delivery is not guaranteed (battery saver, notifications switched off, force-stop). If you force-stop the app, reminders are put back the next time it opens. If notification permission is refused, the reminder is still saved and Alfred says Android may not show it.
+
+### 22.5 Privacy
+
+There is no cloud AI, account or server. Android's speech recognition service (for example Google's) may send speech to its own servers according to its own settings, so voice input is **not necessarily offline**. The Privacy screen says this.
+
+### 22.6 Tests
+
+`alfredDateTime`, `alfredIntents`, `alfredEngine`, `alfredStores`, `alfredManagers`, `alfredService`, `alfredRuntime`, `alfredVoice` and `alfredScreen` test files cover intents, ambiguity, dates, tasks, notes, reminders, permission refusal, corrupt data, the chat limit, voice and speech states, navigation and the screens.
+
+---
+
+## 22b. UI redesign, responsive layout and data integrity (Alfred)
+
+**Design system.** `src/theme/tokens.ts` (spacing, radius, typography, icon sizes, `TOUCH = 48`, elevation) and `src/theme/colors.ts` (light/dark palettes, now with info/success/warning/danger containers, overlay and shadow). Screens read colours only from `useTheme()`, so System/Light/Dark switch instantly.
+
+**Responsive.** `src/theme/responsive.ts` classifies the *window* (not the device): compact < 600 dp, medium 600-839, expanded >= 840, plus landscape, font scale and a column count. Shared pieces live in `src/components/layout.tsx` (ResponsiveContainer, ResponsiveGrid, AdaptiveCard, ResponsiveHeader, TabletSplitView, EmptyState, LoadingState, ErrorState, ActionButton), `ConfirmationDialog.tsx` and `FormField.tsx`. On medium/expanded windows the six tabs become a left navigation rail (`navigation/responsiveNavigation.ts`); Alfred's chat gets a side panel, and tasks and notes become list + editor. Form drafts are kept in the screen, so rotating or resizing never loses typed text.
+
+**Alfred screens.** Home (greeting, status, voice, quick commands, summaries), Chat (message kinds, typing indicator, voice states, waveform), Routine (filters All/Today/Upcoming/Overdue/Completed), Notes, Reminders (Upcoming / Past / Completed groups, snooze, reschedule, cancel, notification status). `core/alfred/uiModel.ts` holds the pure rules behind them.
+
+**ACID.** All writes go through the repository in `core/alfred/service.ts`:
+- *Atomicity*: one change builds the next state on a copy; all three lists (tasks, notes, reminders) are committed as one unit through a journal (`andriodcheck-alfred-journal`), rolled forward on the next start if the app died halfway.
+- *Consistency*: `checkConsistency` refuses a change that would break a rule (nothing is written); relationships are repaired on start (orphan reminders are cancelled, never deleted).
+- *Isolation*: a queue per lane (routine, notes) runs one change at a time; a failed change never blocks the next. A client id makes a double tap create one record.
+- *Durability*: data is read back after the commit; unreadable files are quarantined to `<key>.corrupt`, dropped records go to `andriodcheck-alfred-quarantine`, never silently replaced with empties. Reminders store is persist version 2 and writes a `.v1-backup` before migrating.
+
+**Reminders.** Status model pending -> scheduled | failed -> fired / completed / cancelled. The reminder is saved first (outbox), then the Android alarm is requested, then the result is recorded. Android alarms are *not* part of the storage transaction, so `reconcile()` on each start re-sets lost future alarms (quietly, no permission prompt), cancels unwanted ones, and uses the native fired-log to mark reminders that really fired. Rescheduling reuses the id (same PendingIntent identity), so there is never a duplicate alarm. Boot, time-zone and clock changes re-arm alarms. Inexact alarms only.
+
+## 22c. UI polish: one consistent look everywhere
+
+After the redesign, the whole app was given one set of visual rules, so every screen looks like the same product. The rules live in a few shared files and the screens use them instead of their own numbers.
+
+**The rules (`src/theme/tokens.ts`)**
+- **Spacing:** one scale, 4 / 8 / 12 / 16 / 20 / 24 / 32 dp (`spacing.xs` ... `spacing.xxl`).
+- **Corners:** cards 16 dp (`radius.lg`), controls such as inputs, buttons and inner cards 12 dp (`radius.md`), small tags 8 dp.
+- **Borders:** `borderWidth.thin` = 1 dp for every card, input and chip; `borderWidth.selected` = 2 dp for a chosen control; `borderWidth.divider` = the thinnest line, for list dividers only. Before, many borders were Android's thinnest-possible line and looked uneven between screens.
+- **Text:** every style has a line height (`display`, `title`, `heading`, `body`, `label`). `typography.value` uses equal-width digits so columns of numbers line up.
+- **Shared boxes:** `cardBox` (the card look) and `inputBox` (the 48 dp input look).
+- **Side margin:** `screenMargin(width)` in `src/theme/responsive.ts` gives 16 dp on a small phone, 20 on a larger phone (400 dp and up), 24 on a medium window, 32 on a wide one. `Screen` applies it once; Alfred's panels use the `useScreenMargin()` hook so they line up with the other screens.
+
+**The shared parts that carry the rules**
+- `Button` (`src/components/Button.tsx`): one 48 dp button with four looks (filled, tonal, outlined, destructive) and a loading state that keeps its size. Alfred's `ActionButton` now uses it.
+- `inputStyle(theme, error)` (`src/components/FormField.tsx`): the one text-input look. Alfred's forms and search, the Battery, Morse, step-length and Camera-measure inputs all use it.
+- `InfoCard` and `AdaptiveCard`: both draw the standard card. `InfoCard flush` is for cards made of list rows (Tests, Tools), so the top and bottom spacing match.
+- `Segmented`, `SubTabs` and the Morse pills are 48 dp tall; the Network SHOW and HIDE buttons keep their look but have a bigger tap area.
+
+**Found by looking at the phone and fixed**
+- The Alfred keyboard covered the message box and Send button. Alfred now reads where the keyboard really starts (`useKeyboardPad` in `AlfredScreen.tsx`) and pads only the part still covered, whether or not Android also shrinks the window.
+- "Done" chat bubbles and the overdue task card had a thick curved left stripe; they now have a plain 1 dp outline in their status colour.
+- The quick-action chips were clipped at the top; the Tests and Tools lists had uneven top and bottom spacing; tool screens let the gesture bar cover the last text lines (they now leave room at the bottom).
+- A phone in landscape is wide but only about 360 dp tall, so the six-item navigation rail ran off the bottom. The rail is now used only when the window is at least 480 dp tall (`RAIL_MIN_HEIGHT` in `responsiveNavigation.ts`); a landscape phone keeps the bottom bar.
+- The side menu's Alfred row looked selected next to the real current screen; it now has a neutral tint.
+- Alfred Settings used a different margin and a system pop-up; it now uses the shared margin and the same confirmation dialog as the other Alfred screens.
+
+**Tests.** `__tests__/designConsistency.test.tsx` checks the spacing scale, radii, borders, line heights, matching light and dark palette names, the input style, the margin at each width, and that buttons and selectors are 48 dp. `uiModelResponsive.test.ts` also covers the rail-versus-bottom-bar choice for a landscape phone.
+
+**What was checked on a real phone (Redmi A5, portrait unless noted):** Dashboard, Hardware (CPU, Battery, Memory, Network, Display, Camera), Sensors, Tests, Tools (menu and Leveler), Settings, About, Privacy, Health history, the side menu, and Alfred (Home, Chat, Routine, Notes, Settings, the keyboard and a dialog). Dark theme was seen on Tests and Alfred Chat; landscape on the Dashboard. **Not checked on a screen:** tablets, foldables, split-screen, most individual tools, the hardware tests and Full diagnosis while running, and dark theme or landscape on most screens.
+
+**Known leftovers.** The history-clearing and reset confirmations in the Settings tab, Health history and the Bluetooth tool still use Android's system dialog, so they look different from Alfred's. The Hardware, Sensors, Tests, Tools, Settings, About, Privacy and Diagnosis screens have only the centred column and margins on wide windows, not their own tablet layouts.
+
+## 23. Glossary
 
 | Word | Kid-friendly meaning |
 |---|---|

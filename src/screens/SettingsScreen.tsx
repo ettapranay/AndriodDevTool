@@ -19,7 +19,7 @@ import { useUsbStore } from '../store/usbStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTestStore } from '../store/testStore';
 import { useTheme } from '../theme/ThemeProvider';
-import { spacing, typography } from '../theme/tokens';
+import { borderWidth, spacing, typography } from '../theme/tokens';
 import { AboutScreen } from './settings/AboutScreen';
 import { PrivacyScreen } from './settings/PrivacyScreen';
 
@@ -301,6 +301,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: borderWidth.divider,
   },
 });

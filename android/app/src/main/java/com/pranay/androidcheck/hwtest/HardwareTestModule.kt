@@ -42,6 +42,8 @@ class HardwareTestModule(private val reactContext: ReactApplicationContext) :
 
     private var torchId: String? = null
     private var torchOn = false
+    /** Set only by Alfred's flashlight command: the user asked for the light to stay on, so pausing the app does not switch it off. */
+    private var torchHold = false
     @Volatile private var track: AudioTrack? = null
     @Volatile private var record: AudioRecord? = null
     @Volatile private var micThread: Thread? = null
@@ -99,7 +101,49 @@ class HardwareTestModule(private val reactContext: ReactApplicationContext) :
     }
 
     // ---- torch ---------------------------------------------------------------------------------
-    override fun setTorch(on: Boolean, promise: Promise) {
+    override fun setTorch(on: Boolean, promise: Promise) = applyTorch(on, false, promise)
+
+    /** Like setTorch, but the torch stays on while the app is in the background (the user asked Alfred for a flashlight). */
+    override fun setTorchHold(on: Boolean, promise: Promise) = applyTorch(on, on, promise)
+
+    /**
+     * Reads the real torch state from Android (not from a variable): a TorchCallback reports the current state as soon as it
+     * is registered. Resolves { supported, state: 'on' | 'off' | 'unavailable' | 'unknown' }.
+     */
+    override fun getTorchState(promise: Promise) {
+        val id = torchId ?: findTorchCamera().also { torchId = it }
+        val out = Arguments.createMap()
+        if (id == null) {
+            out.putBoolean("supported", false); out.putString("state", "unknown")
+            promise.resolve(out); return
+        }
+        out.putBoolean("supported", true)
+        var done = false
+        val finish = { state: String, cb: CameraManager.TorchCallback? ->
+            if (!done) {
+                done = true
+                if (cb != null) safe { camMgr.unregisterTorchCallback(cb) }
+                out.putString("state", state)
+                promise.resolve(out)
+            }
+        }
+        val cb = object : CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                if (cameraId == id) finish(if (enabled) "on" else "off", this)
+            }
+            override fun onTorchModeUnavailable(cameraId: String) {
+                if (cameraId == id) finish("unavailable", this)
+            }
+        }
+        try {
+            camMgr.registerTorchCallback(cb, main)
+            main.postDelayed({ finish("unknown", cb) }, 800)
+        } catch (e: Throwable) {
+            finish("unknown", cb)
+        }
+    }
+
+    private fun applyTorch(on: Boolean, hold: Boolean, promise: Promise) {
         val id = torchId ?: findTorchCamera().also { torchId = it }
         val out = Arguments.createMap()
         if (id == null) {
@@ -113,7 +157,7 @@ class HardwareTestModule(private val reactContext: ReactApplicationContext) :
                 if (cameraId == id && enabled == on && !done) {
                     done = true
                     camMgr.unregisterTorchCallback(this)
-                    torchOn = on
+                    torchOn = on; torchHold = hold
                     out.putBoolean("ok", true); out.putBoolean("systemConfirmed", true)
                     promise.resolve(out)
                 }
@@ -136,7 +180,7 @@ class HardwareTestModule(private val reactContext: ReactApplicationContext) :
                 if (!done) {
                     done = true
                     camMgr.unregisterTorchCallback(cb)
-                    torchOn = on
+                    torchOn = on; torchHold = hold
                     out.putBoolean("ok", true); out.putBoolean("systemConfirmed", false)
                     promise.resolve(out)
                 }
@@ -338,17 +382,19 @@ class HardwareTestModule(private val reactContext: ReactApplicationContext) :
     override fun stopMic() = stopMicInternal()
 
     // ---- lifecycle: never leave hardware running in the background -----------------------------
-    private fun releaseAll() {
+    private fun releaseAll(keepHeldTorch: Boolean = false) {
         stopMicInternal()
         stopToneInternal()
         safe { vibrator()?.cancel() }
         val id = torchId
+        if (keepHeldTorch && torchHold) return // the user asked Alfred for a flashlight; leave it on until they ask for off
         if (torchOn && id != null) safe { camMgr.setTorchMode(id, false) }
         torchOn = false
+        torchHold = false
     }
 
     override fun onHostResume() {}
-    override fun onHostPause() = releaseAll()
+    override fun onHostPause() = releaseAll(keepHeldTorch = true)
     override fun onHostDestroy() = releaseAll()
 
     override fun invalidate() {
