@@ -1,4 +1,4 @@
-import { PermissionsAndroid } from 'react-native';
+import { Linking, PermissionsAndroid } from 'react-native';
 import type { AlfredDeps, ReminderOutcome } from '../core/alfred/engine';
 import type { NavTarget } from '../core/alfred/intents';
 import { createService, ServiceDeps } from '../core/alfred/service';
@@ -18,7 +18,7 @@ import { getStorageInfo } from '../native/storageInfo';
 import { isHardwareTab } from '../screens/hardware/hardwareTabs';
 import { isToolId } from '../screens/tools/toolList';
 import { navigationRef } from '../navigation/navigationRef';
-import { commitAlfredState, recoverAlfredState, useAlfredNotes, useAlfredReminders, useAlfredSettings, useAlfredTasks, useAlfredChat, useAlfredUi } from '../store/alfredStores';
+import { commitAlfredState, recoverAlfredState, useAlfredNotes, useAlfredReminders, useAlfredSettings, useAlfredTasks, useAlfredChat, useAlfredCommands, useAlfredUi } from '../store/alfredStores';
 import { useMenuStore } from '../store/menuStore';
 import { useSettingsStore } from '../store/settingsStore';
 
@@ -110,6 +110,46 @@ export function buildEngineDeps(): AlfredDeps {
     nfc: () => safe(async () => (await getNfcStatus()) ?? null),
     gps: () => safe(async () => (await getGnssStatus()) ?? null),
     navigate: navigateTo,
+    // loaded only when asked, so a question about the CPU is the only thing that touches that native module
+    cpu: () =>
+      safe(async () => {
+        const m = await import('../native/cpuInfo');
+        return { info: await m.getCpuStatic(), sample: await m.getCpuSample().catch(() => null) };
+      }),
+    sensors: () => safe(async () => (await (await import('../native/sensorInfo')).getSensors()).length),
+    network: () => safe(async () => (await import('../native/networkInfo')).getNetworkInfo()),
+    usb: () => safe(async () => (await (await import('../native/usbInfo')).getUsbStatus()) ?? null),
+    openSystemSettings: async what => {
+      const action: Record<string, string> = {
+        bluetooth: 'android.settings.BLUETOOTH_SETTINGS',
+        wifi: 'android.settings.WIFI_SETTINGS',
+        location: 'android.settings.LOCATION_SOURCE_SETTINGS',
+        nfc: 'android.settings.NFC_SETTINGS',
+      };
+      try {
+        if (!action[what]) return false;
+        await Linking.sendIntent(action[what]);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    voice: {
+      muted: () => !useAlfredSettings.getState().settings.voiceResponses,
+      setMuted: m => useAlfredSettings.getState().update({ voiceResponses: !m }),
+      rate: () => useAlfredSettings.getState().settings.speechRate,
+      setRate: r => useAlfredSettings.getState().update({ speechRate: r }),
+    },
+    commands: {
+      aliases: () => useAlfredCommands.getState().aliases,
+      addAlias: (phrase, target) => useAlfredCommands.getState().addAlias({ phrase, target }),
+      removeAlias: phrase => useAlfredCommands.getState().removeAlias(phrase),
+      favourites: () => useAlfredCommands.getState().favourites,
+      addFavourite: t => useAlfredCommands.getState().addFavourite(t),
+      removeFavourite: i => useAlfredCommands.getState().removeFavourite(i),
+      history: () => useAlfredCommands.getState().history,
+      record: t => useAlfredCommands.getState().record(t),
+    },
     data: {
       tasks: () => useAlfredTasks.getState().items,
       notes: () => useAlfredNotes.getState().items,

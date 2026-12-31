@@ -39,6 +39,11 @@ export function useAlfred(active: boolean, voiceDeps: VoiceDeps = realVoiceDeps)
   if (!engine.current) engine.current = createAlfred(buildEngineDeps());
   const sendingRef = useRef(false);
   const voiceRef = useRef<ReturnType<typeof useAlfredVoice> | null>(null);
+  /** True while the Voice screen is open: recognised speech is sent straight away and every answer is spoken (unless muted). */
+  const voiceModeRef = useRef(false);
+  const setVoiceMode = useCallback((on: boolean) => {
+    voiceModeRef.current = on;
+  }, []);
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim();
@@ -59,7 +64,7 @@ export function useAlfred(active: boolean, voiceDeps: VoiceDeps = realVoiceDeps)
       setSuggestions(reply.suggestions ?? []);
       setSettingsHint(!!reply.needsNotificationSettings);
       const s = useAlfredSettings.getState().settings;
-      if (s.voiceResponses && s.autoSpeak) voiceRef.current?.speak(reply.text);
+      if (s.voiceResponses && (s.autoSpeak || voiceModeRef.current)) voiceRef.current?.speak(reply.text);
     } catch {
       useAlfredChat.getState().add('alfred', 'Sorry, something went wrong while I was doing that. Please try again.', undefined, 'error');
     } finally {
@@ -74,7 +79,7 @@ export function useAlfred(active: boolean, voiceDeps: VoiceDeps = realVoiceDeps)
       active,
       settings,
       onText: text => {
-        if (useAlfredSettings.getState().settings.autoSendVoice) send(text);
+        if (voiceModeRef.current || useAlfredSettings.getState().settings.autoSendVoice) send(text);
         else setInput(text); // shown in the message box first: the user can check or edit it, then send
       },
     },
@@ -92,5 +97,5 @@ export function useAlfred(active: boolean, voiceDeps: VoiceDeps = realVoiceDeps)
     if (active) syncReminders().catch(() => {});
   }, [active]);
 
-  return { messages, input, setInput, send, busy, executing, lastSent, suggestions, settingsHint, voice, settings };
+  return { setVoiceMode, messages, input, setInput, send, busy, executing, lastSent, suggestions, settingsHint, voice, settings };
 }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Long-press the app icon > "Talk to Alfred". Opens Alfred's voice screen only; the microphone is never started by the shortcut. -->
+    <shortcut
+        android:shortcutId="alfred_voice"
+        android:enabled="true"
+        android:icon="@drawable/ic_alfred_tile"
+        android:shortcutShortLabel="@string/shortcut_alfred_short"
+        android:shortcutLongLabel="@string/shortcut_alfred_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="androidcheck://alfred"
+            android:targetPackage="com.pranay.androidcheck"
+            android:targetClass="com.pranay.androidcheck.MainActivity" />
+    </shortcut>
+</shortcuts>

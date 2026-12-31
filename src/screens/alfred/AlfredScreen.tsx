@@ -13,9 +13,11 @@ import { DailyRoutineScreen } from './DailyRoutineScreen';
 import { HomePanel, SummaryCards } from './HomePanel';
 import { NotesPanel } from './NotesPanel';
 import { RemindersPanel } from './RemindersPanel';
+import { VoicePanel } from './VoicePanel';
 
 const SECTIONS: { key: Exclude<AlfredSection, 'settings'>; label: string }[] = [
   { key: 'home', label: 'Home' },
+  { key: 'voice', label: 'Voice' },
   { key: 'chat', label: 'Chat' },
   { key: 'routine', label: 'Routine' },
   { key: 'notes', label: 'Notes' },
@@ -76,13 +78,20 @@ function Content() {
   const state = voice.listenState === 'listening' || voice.listenState === 'starting' ? 'Listening…' : voice.listenState === 'processing' ? 'Processing…' : voice.speaking ? 'Speaking…' : busy ? 'Working…' : 'Ready';
   const voiceLine = !voice.statusRead
     ? 'Checking voice…'
-    : voice.status && !voice.status.recognitionAvailable
-      ? 'Voice input not available on this phone · text works'
+    : voice.status && !voice.status.offlineReady
+      ? 'Offline voice input unavailable · typing works'
       : alfred.settings.voiceResponses
         ? 'Voice input ready · spoken answers on'
         : 'Voice input ready · text-only answers';
 
   const chat = <ChatPanel alfred={alfred} />;
+  if (section === 'voice') {
+    return (
+      <View ref={kbd.root} style={[styles.fill, { backgroundColor: t.waveBg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <VoicePanel alfred={alfred} />
+      </View>
+    );
+  }
   return (
     <View ref={kbd.root} style={[styles.fill, { backgroundColor: t.background, paddingTop: insets.top, paddingBottom: kbd.open ? kbd.pad : insets.bottom }]} onLayout={kbd.onLayout}>
       <ResponsiveHeader

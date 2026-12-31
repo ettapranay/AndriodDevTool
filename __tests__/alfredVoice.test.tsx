@@ -13,7 +13,7 @@ function setup(over: Partial<VoiceDeps> = {}, settings: Partial<AlfredSettings> 
   let listeners: ((e: VoiceEvent) => void)[] = [];
   const texts: string[] = [];
   const deps: VoiceDeps = {
-    getStatus: async () => ({ recognitionAvailable: true, onDeviceAvailable: false, micGranted: true, listening: false, speaking: false }),
+    getStatus: async () => ({ recognitionAvailable: true, onDeviceAvailable: true, offlineReady: true, micGranted: true, listening: false, speaking: false }),
     getLanguages: async () => ({ languages: ['en-GB', 'hi-IN'], preferred: 'en-GB' }),
     startListening: async (id, lang) => { calls.start.push([id, lang]); return { status: 'started' }; },
     stopListening: () => { calls.stop++; },
@@ -143,13 +143,13 @@ describe('Alfred voice: recognition', () => {
   });
 
   it('says the network is needed when the provider is offline', () => {
-    expect(ERROR_TEXT.network).toMatch(/network connection/);
+    expect(ERROR_TEXT.network).toMatch(/offline language pack/);
     expect(ERROR_TEXT.noMatch).toMatch(/didn't catch/);
     expect(ERROR_TEXT.speechTimeout).toMatch(/didn't hear anything/);
   });
 
   it('reports recognition being unavailable', async () => {
-    const s = setup({ startListening: async () => ({ status: 'unavailable' }), getStatus: async () => ({ recognitionAvailable: false, onDeviceAvailable: false, micGranted: true, listening: false, speaking: false }) });
+    const s = setup({ startListening: async () => ({ status: 'unavailable' }), getStatus: async () => ({ recognitionAvailable: false, onDeviceAvailable: true, offlineReady: true, micGranted: true, listening: false, speaking: false }) });
     await s.mount();
     expect(s.ref.api.status?.recognitionAvailable).toBe(false);
     await act(async () => { await s.ref.api.startListening(); });

@@ -13,7 +13,7 @@ import { DEFAULT_CATEGORIES, Priority } from './types';
 export type NavTab = 'Dashboard' | 'Hardware' | 'Sensors' | 'Tests' | 'Tools' | 'Settings';
 export type NavTarget =
   | { type: 'tab'; tab: NavTab; kind?: 'hardware' | 'test' | 'tool' | 'settings' | 'dashboard'; id?: string; label: string }
-  | { type: 'alfred'; section: 'routine' | 'notes' | 'reminders' | 'settings' | 'chat'; label: string };
+  | { type: 'alfred'; section: 'routine' | 'notes' | 'reminders' | 'settings' | 'chat' | 'voice'; label: string };
 
 export type Intent = { id: string; args: Record<string, unknown> };
 
@@ -35,6 +35,7 @@ const TASK_WORDS = '(?:tasks?|todo|todo list|task list|schedule|routine|agenda)'
 type NavDef = { words: string[]; target: NavTarget };
 
 const NAV_DEFS: NavDef[] = [
+  { words: ['voice screen', 'voice mode', 'voice assistant'], target: { type: 'alfred', section: 'voice', label: 'the voice screen' } },
   { words: ['alfred settings', 'assistant settings'], target: { type: 'alfred', section: 'settings', label: 'Alfred settings' } },
   { words: ['daily routine', 'routine', 'my tasks', 'tasks', 'task list', 'todo', 'todo list', 'schedule', 'agenda'], target: { type: 'alfred', section: 'routine', label: 'Daily Routine' } },
   { words: ['notes', 'my notes'], target: { type: 'alfred', section: 'notes', label: 'Notes' } },
@@ -193,6 +194,16 @@ const batteryKind = (p: Parsed): Intent | null => {
   return null;
 };
 
+/** "turn on bluetooth": Android does not let apps switch radios, so Alfred opens the right settings screen instead. */
+const radioSwitch = (p: Parsed): Intent | null => {
+  const t = p.text;
+  if (!/^(?:please\s+)?(?:turn|switch|enable|disable|toggle|set)\b/.test(t)) return null;
+  const m = /\b(bluetooth|wifi|wi fi|gps|location|nfc)\b/.exec(t);
+  if (!m) return null;
+  const what = m[1] === 'wi fi' ? 'wifi' : m[1] === 'gps' ? 'location' : m[1];
+  return intent('settings.open', { what, on: /\b(?:on|enable)\b/.test(t) ? true : /\b(?:off|disable)\b/.test(t) ? false : null });
+};
+
 const deviceKind = (p: Parsed): Intent | null => {
   const t = p.text;
   if (/\b(?:what|which)\b.*\b(?:phone|device|model|mobile)\b/.test(t) || /\b(?:phone|device) model\b/.test(t) || /^about (?:my )?(?:phone|device)$/.test(t)) return intent('device', { kind: 'model' });
@@ -201,6 +212,18 @@ const deviceKind = (p: Parsed): Intent | null => {
   if (/\bbluetooth\b/.test(t) && /\b(?:is|enabled|on|off|status|working|turned)\b/.test(t)) return intent('device', { kind: 'bluetooth' });
   if (/\bnfc\b/.test(t) && /\b(?:is|supported|support|have|enabled|on|off|status|work|works|does)\b/.test(t)) return intent('device', { kind: 'nfc' });
   if (/\b(?:gps|location)\b/.test(t) && /\b(?:is|enabled|on|off|status|working|turned)\b/.test(t)) return intent('device', { kind: 'gps' });
+  return null;
+};
+
+const systemKind = (p: Parsed): Intent | null => {
+  const t = p.text;
+  const ask = /\b(?:how many|how much|what|which|is|are|am|do i|does|tell me|status|check|usage|temperature|connected|working|plugged)\b/.test(t);
+  if (/^(?:run|start|do|begin)?\s*(?:a\s+|the\s+|my\s+)?(?:full\s+)?(?:diagnosis|diagnostics?|health check)$|^diagnose (?:my )?(?:phone|device)$/.test(t)) return intent('diag.full');
+  if (!ask) return null;
+  if (/\b(?:cpu|processor)\b/.test(t)) return intent('system', { kind: 'cpu' });
+  if (/\bsensors?\b/.test(t)) return intent('system', { kind: 'sensors' });
+  if (/\b(?:network|wifi|wi fi|internet|online|mobile data)\b/.test(t)) return intent('system', { kind: 'network' });
+  if (/\b(?:usb|otg)\b/.test(t)) return intent('system', { kind: 'usb' });
   return null;
 };
 
@@ -248,6 +271,36 @@ function navIntent(p: Parsed, verb: RegExp, reportUnknown: boolean): Intent | nu
 const MATCHERS: Matcher[] = [
   // --- housekeeping
   p => (/^(?:stop talking|stop speaking|be quiet|quiet|shut up|silence|hush|stop reading)$/.test(p.text) ? intent('stopSpeaking') : null),
+  // --- voice controls
+  p => (/^(?:mute|mute alfred|mute yourself|mute voice|be silent|stay quiet|stop replying out loud|stop speaking answers)$/.test(p.text) ? intent('voice.mute') : null),
+  p => (/^(?:unmute|unmute alfred|unmute yourself|unmute voice|speak again|talk to me|turn voice back on|turn voice on)$/.test(p.text) ? intent('voice.unmute') : null),
+  p => (/^(?:repeat|say) (?:that|it|that again|it again|again|the last answer|the last response|the last reply)$|^(?:repeat|what did you say|come again|pardon|say again)$/.test(p.text) ? intent('voice.repeat') : null),
+  p => {
+    if (/^(?:speak|talk|read)\s+(?:a bit |a little )?(?:faster|quicker)$|^speed up$/.test(p.text)) return intent('voice.rate', { dir: 1 });
+    if (/^(?:speak|talk|read)\s+(?:a bit |a little )?(?:slower|more slowly)$|^slow down$/.test(p.text)) return intent('voice.rate', { dir: -1 });
+    return null;
+  },
+  // --- aliases, favourites, history (all local)
+  p => {
+    const m = /^when i say (?<a>.+?) (?:then )?(?:do|run|say|mean|means)\s+(?<b>.+)$/.exec(p.text) ?? /^(?:create|add|make|set)\s+(?:a\s+)?(?:shortcut|alias|custom command)\s+(?<a>.+?)\s+(?:for|to|as)\s+(?<b>.+)$/.exec(p.text);
+    return m ? intent('alias.add', { phrase: m.groups?.a ?? '', target: m.groups?.b ?? '' }) : null;
+  },
+  p => (/^(?:show|list|what are|read)\s+(?:me\s+)?(?:my\s+)?(?:aliases|shortcuts|custom commands)$/.test(p.text) ? intent('alias.list') : null),
+  p => {
+    const m = /^(?:delete|remove|forget)\s+(?:the\s+)?(?:alias|shortcut|custom command)\s+(?<a>.+)$/.exec(p.text);
+    return m ? intent('alias.remove', { phrase: m.groups?.a ?? '' }) : null;
+  },
+  p => (/^(?:favou?rite|save|add|mark)\s+(?:that|this|it|the last command)(?:\s+(?:to|as)\s+(?:my\s+)?(?:a\s+)?favou?rites?(?:\s+command)?)?$|^add (?:that|this|it) to (?:my )?favou?rites?$/.test(p.text) ? intent('fav.add') : null),
+  p => (/^(?:show|list|what are|read)\s+(?:me\s+)?(?:my\s+)?favou?rites?(?:\s+commands?)?$/.test(p.text) ? intent('fav.list') : null),
+  p => {
+    const m = /^(?:run|do|use|play)\s+(?:my\s+)?favou?rite\s+(?:number\s+)?(?<n>\d{1,2})$/.exec(p.text);
+    return m ? intent('fav.run', { n: Number(m.groups?.n) }) : null;
+  },
+  p => {
+    const m = /^(?:remove|delete|forget)\s+(?:my\s+)?favou?rite\s+(?:number\s+)?(?<n>\d{1,2})$/.exec(p.text);
+    return m ? intent('fav.remove', { n: Number(m.groups?.n) }) : null;
+  },
+  p => (/^(?:show|list|what (?:are|were)|read)\s+(?:me\s+)?(?:my\s+)?(?:recent\s+|last\s+)?(?:commands?|command history)$|^what did i (?:say|ask)(?: recently)?$/.test(p.text) ? intent('history.list') : null),
   p => (/^(?:clear|delete|erase|reset)\s+(?:the\s+|my\s+|our\s+|this\s+)?(?:chat|conversation|history|messages|chat history)$/.test(p.text) || /^clear conversation history$/.test(p.text) ? intent('clearChat') : null),
 
   p => (/^(?:cancel|never mind|nevermind|forget it|forget that|stop that|skip|skip it)$/.test(p.text) ? intent('cancel') : null),
@@ -266,6 +319,14 @@ const MATCHERS: Matcher[] = [
   p => {
     const m = new RegExp(`^(?<pre>(?:add|put|save)) (?<body>.+?) (?<post>(?:to|on|in|into) (?:my |the )?${TASK_WORDS})$`).exec(p.text);
     return m ? intent('task.add', { slot: slotOf(p, m), source: 'add' }) : null;
+  },
+
+  // "add a meeting tomorrow at 10 am", "schedule dentist on friday at 3 pm": only when a date or time was said
+  (p, now) => {
+    const m = /^(?<pre>(?:add|schedule|book|set up|plan)(?:\s+(?:a|an))?)\s+(?<body>.+)$/.exec(p.text);
+    if (!m || NOTE_RE.test(p.text) || REMINDER_RE.test(p.text) || new RegExp(`\\b${TASK_WORDS}\\b`).test(m.groups?.body ?? '')) return null;
+    if (!extractWhen(p.snapped, now).found) return null;
+    return intent('task.add', { slot: slotOf(p, m), source: 'add' });
   },
 
   // --- notes
@@ -369,7 +430,9 @@ const MATCHERS: Matcher[] = [
   // --- phone controls and information
   p => torchMode(p),
   p => batteryKind(p),
+  p => radioSwitch(p),
   p => deviceKind(p),
+  p => systemKind(p),
   p => navIntent(p, WEAK_NAV, false),
   p => navIntent(p, STRONG_NAV, true),
   p => (/^(?:open|show|go|launch|navigate)$/.test(p.text) ? intent('ask.open') : null),
@@ -409,5 +472,6 @@ export const EXAMPLES: { group: string; items: string[] }[] = [
   { group: 'Device information', items: ["What's my battery level?", 'Is my phone charging?', 'How much storage is free?', 'Is Bluetooth enabled?'] },
   { group: 'Open a screen', items: ['Open the dashboard', 'Open sensors', 'Open the GPS analyzer', 'Open privacy'] },
   { group: 'Tasks', items: ['Add a task', 'Remind me to drink water at 8 pm', 'Show my tasks', 'Mark drink water as completed'] },
+  { group: 'Voice', items: ['Mute', 'Repeat that', 'Speak slower', 'When I say start my day do show my tasks for today'] },
   { group: 'Notes', items: ['Create a note', 'Note that I need a new charger', 'Search my notes for charger'] },
 ];

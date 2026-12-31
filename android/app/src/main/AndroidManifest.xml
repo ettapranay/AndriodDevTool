@@ -66,7 +66,26 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
+        <!-- Alfred: opened by the Quick Settings tile and the launcher shortcut. Opens the voice screen only; never starts the microphone. -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="androidcheck" android:host="alfred" />
+        </intent-filter>
+        <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
       </activity>
+      <!-- Alfred Quick Settings tile (user adds it from the Quick Settings edit screen). Android binds it; it needs no app permission. -->
+      <service
+        android:name=".alfred.AlfredTileService"
+        android:exported="true"
+        android:icon="@drawable/ic_alfred_tile"
+        android:label="@string/tile_alfred_label"
+        android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <intent-filter>
+          <action android:name="android.service.quicksettings.action.QS_TILE" />
+        </intent-filter>
+      </service>
       <!-- Alfred reminders. The alarm receiver is private to this app; the boot receiver listens only for restart / app update. -->
       <receiver android:name=".alfred.AlfredReminderReceiver" android:exported="false" />
       <receiver android:name=".alfred.AlfredBootReceiver" android:exported="true">

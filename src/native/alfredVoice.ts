@@ -7,6 +7,8 @@ export type VoiceStatus = {
   recognitionAvailable: boolean;
   /** Android 12+: a recognizer that works on the phone itself is installed. */
   onDeviceAvailable: boolean;
+  /** Android 13+ reports an on-device recognizer. The only condition under which Alfred listens. */
+  offlineReady?: boolean;
   micGranted: boolean;
   listening: boolean;
   speaking: boolean;
@@ -30,10 +32,10 @@ export type RecognitionErrorCode =
 
 export type StartListeningResult =
   | { status: 'started' }
-  | { status: 'unavailable' | 'permissionRequired' | 'busy' | 'failed'; message?: string };
+  | { status: 'unavailable' | 'offlineUnavailable' | 'permissionRequired' | 'busy' | 'failed'; message?: string };
 
 export type SpeechInit =
-  | { status: 'ready'; languageSupported: boolean; languageTag: string | null }
+  | { status: 'ready'; offlineVoice?: boolean; languageSupported: boolean; languageTag: string | null }
   | { status: 'unavailable' | 'failed'; message?: string };
 
 export type SpeakResult = { status: 'started' } | { status: 'unavailable' | 'failed'; message?: string };
@@ -41,6 +43,7 @@ export type SpeakResult = { status: 'started' } | { status: 'unavailable' | 'fai
 export type VoiceEvent =
   | { type: 'ready' | 'speechStart' | 'processing'; sessionId: number }
   | { type: 'partial' | 'result'; sessionId: number; text: string }
+  | { type: 'rms'; sessionId: number; level: number }
   | { type: 'error'; sessionId: number; code: RecognitionErrorCode }
   | { type: 'end'; sessionId: number; reason: 'stopped' | 'cancelled' | 'background' | 'done' }
   | { type: 'ttsStart' | 'ttsDone'; utteranceId: number }
@@ -113,3 +116,24 @@ export const stopSpeaking = (): void => {
 };
 
 export const onVoiceEvent = (cb: (e: VoiceEvent) => void): EmitterSubscription => DeviceEventEmitter.addListener(ALFRED_VOICE_EVENT, cb);
+
+export type OfflineVoice = { name: string; language: string };
+
+export const getVoices = async (): Promise<{ voices: OfflineVoice[]; current: string | null }> => {
+  try {
+    if (!NativeAlfredVoice) return { voices: [], current: null };
+    const r = (await NativeAlfredVoice.getVoices()) as { voices?: OfflineVoice[]; current?: string | null };
+    return { voices: Array.isArray(r.voices) ? r.voices : [], current: r.current ?? null };
+  } catch {
+    return { voices: [], current: null };
+  }
+};
+
+export const setVoice = async (name: string): Promise<boolean> => {
+  try {
+    if (!NativeAlfredVoice) return false;
+    return ((await NativeAlfredVoice.setVoice(name)) as { status?: string }).status === 'ok';
+  } catch {
+    return false;
+  }
+};

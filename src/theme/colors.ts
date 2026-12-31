@@ -23,6 +23,14 @@ export type Palette = {
   overlay: string;
   /** Colour of card shadows. */
   shadow: string;
+  /** Alfred "Sky Blue Wave" voice screen: main wave, secondary wave, highlight, calm background and surface. */
+  wave: string;
+  waveAlt: string;
+  waveHighlight: string;
+  waveBg: string;
+  waveSurface: string;
+  waveMuted: string;
+  waveText: string;
   isDark: boolean;
 };
 
@@ -48,6 +56,13 @@ export const lightPalette: Palette = {
   dangerContainer: '#FBE4E2',
   overlay: 'rgba(8,20,26,0.55)',
   shadow: '#0B2530',
+  wave: '#0284C7',
+  waveAlt: '#0EA5E9',
+  waveHighlight: '#38BDF8',
+  waveBg: '#EAF5FC',
+  waveSurface: '#FFFFFF',
+  waveMuted: '#46667D',
+  waveText: '#0B2233',
   isDark: false,
 };
 
@@ -72,5 +87,12 @@ export const darkPalette: Palette = {
   dangerContainer: '#3B1A18',
   overlay: 'rgba(0,0,0,0.65)',
   shadow: '#000000',
+  wave: '#38BDF8',
+  waveAlt: '#0EA5E9',
+  waveHighlight: '#7DD3FC',
+  waveBg: '#07111F',
+  waveSurface: '#0B1B2B',
+  waveMuted: '#9CB5C9',
+  waveText: '#E8F3FB',
   isDark: true,
 };

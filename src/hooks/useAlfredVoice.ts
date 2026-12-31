@@ -6,6 +6,10 @@ import type { RecognitionErrorCode, SpeakResult, SpeechInit, StartListeningResul
 
 export type MicState = 'unknown' | 'granted' | 'denied' | 'blocked';
 export type ListenState = 'idle' | 'starting' | 'listening' | 'processing';
+export const OFFLINE_UNAVAILABLE_TITLE = 'Offline speech recognition is unavailable';
+export const OFFLINE_UNAVAILABLE_BODY =
+  "This phone does not report an on-device speech recognizer, or its offline language pack is not installed. Alfred never sends your voice to the internet, so the microphone stays off. Typing and all local commands still work. You can install an offline language in Android Settings > System > Languages > Speech (the exact place depends on the phone).";
+
 export type SpeechState = 'unknown' | 'ready' | 'unavailable' | 'failed';
 
 export type VoiceDeps = {
@@ -22,6 +26,8 @@ export type VoiceDeps = {
   /** Shows Android's permission dialog. Only called after the user tapped the microphone. */
   requestMic: () => Promise<'granted' | 'denied' | 'blocked'>;
   openSettings: () => void;
+  getVoices?: () => Promise<{ voices: V.OfflineVoice[]; current: string | null }>;
+  setVoice?: (name: string) => Promise<boolean>;
 };
 
 export const realVoiceDeps: VoiceDeps = {
@@ -49,6 +55,8 @@ export const realVoiceDeps: VoiceDeps = {
       return 'denied';
     }
   },
+  getVoices: V.getVoices,
+  setVoice: V.setVoice,
   openSettings: () => {
     Linking.openSettings().catch(() => {});
   },
@@ -57,8 +65,8 @@ export const realVoiceDeps: VoiceDeps = {
 export const ERROR_TEXT: Record<RecognitionErrorCode, string> = {
   noMatch: "I didn't catch that. Please tap the microphone and try again, or type your message.",
   speechTimeout: "I didn't hear anything. Tap the microphone and speak once it says Listening.",
-  networkTimeout: "Your phone's speech recognition service needed a network connection and timed out. Check your connection, or type your message.",
-  network: "Your phone's speech recognition service needed a network connection and could not reach it. Check your connection, or type your message.",
+  networkTimeout: "The offline recognizer reported a network timeout. Alfred only listens offline, so the offline language pack may be missing. You can type instead.",
+  network: "The offline recognizer asked for a network, which Alfred never uses. The offline language pack may be missing. You can type instead.",
   server: "Your phone's speech recognition service reported a problem. Please try again, or type your message.",
   serverDisconnected: 'The speech recognition service disconnected. Please try again, or type your message.',
   audio: 'Android could not use the microphone just now. Another app may be using it.',
@@ -66,8 +74,8 @@ export const ERROR_TEXT: Record<RecognitionErrorCode, string> = {
   tooManyRequests: 'The speech recognition service is busy. Please try again in a moment.',
   client: 'Speech recognition stopped unexpectedly. Please try again.',
   permission: 'Alfred needs the Microphone permission to listen. You can allow it in Android settings.',
-  languageNotSupported: 'The speech recognition service does not support the chosen language. Pick another in Alfred settings.',
-  languageUnavailable: 'The chosen language is not ready for speech recognition. Pick another in Alfred settings.',
+  languageNotSupported: 'The offline speech recognizer does not support this language. The offline language pack may be missing. You can type instead.',
+  languageUnavailable: 'The offline language pack for this language is not installed or not ready. You can type instead.',
   other: 'Speech recognition failed. Please try again, or type your message.',
 };
 
@@ -91,6 +99,9 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
   const [mic, setMic] = useState<MicState>('unknown');
   const [listenState, setListenState] = useState<ListenState>('idle');
   const [partial, setPartial] = useState('');
+  /** Real microphone level 0..1 from the recognizer while listening; null when none has arrived. */
+  const [level, setLevel] = useState<number | null>(null);
+  const [offlineVoice, setOfflineVoice] = useState<boolean | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [speechState, setSpeechState] = useState<SpeechState>('unknown');
   const [speaking, setSpeaking] = useState(false);
@@ -154,19 +165,23 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
         case 'speechStart': setListen('listening'); break;
         case 'processing': setListen('processing'); break;
         case 'partial': setPartial(e.text); break;
+        case 'rms': setLevel(e.level); break;
         case 'result':
           setPartial('');
+          setLevel(null);
           setListen('idle');
           onTextRef.current(e.text);
           break;
         case 'error':
           setPartial('');
+          setLevel(null);
           setListen('idle');
           setNotice(ERROR_TEXT[e.code] ?? ERROR_TEXT.other);
           if (e.code === 'permission') setMic('denied');
           break;
         case 'end':
           setPartial('');
+          setLevel(null);
           if (listenRef.current !== 'idle') setListen('idle');
           if (e.reason === 'background') setNotice(null);
           break;
@@ -184,7 +199,7 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
       session.current++; // late events from this session are ignored
       depsRef.current.cancelListening();
       setListen('idle');
-      if (alive.current) setPartial('');
+      if (alive.current) { setPartial(''); setLevel(null); }
     }
     depsRef.current.stopSpeaking();
     if (alive.current) setSpeaking(false);
@@ -209,6 +224,15 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
     setSpeaking(false);
     const mySession = ++session.current;
     setListen('starting');
+    const st = await depsRef.current.getStatus();
+    if (session.current !== mySession) return;
+    if (st && alive.current) setStatus(st);
+    if (!st || !st.offlineReady) {
+      // never listen through a recognizer that might use the cloud
+      setListen('idle');
+      setNotice(`${OFFLINE_UNAVAILABLE_TITLE}. ${OFFLINE_UNAVAILABLE_BODY}`);
+      return;
+    }
     let granted = await depsRef.current.checkMic();
     if (session.current !== mySession) return;
     if (!granted) {
@@ -234,6 +258,7 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
       setListen('idle');
       const msg: Record<string, string> = {
         unavailable: 'This phone has no speech recognition service installed, so voice input is not available. You can type your message.',
+        offlineUnavailable: `${OFFLINE_UNAVAILABLE_TITLE}. ${OFFLINE_UNAVAILABLE_BODY}`,
         permissionRequired: 'Alfred needs the Microphone permission to listen. You can allow it in Android settings.',
         busy: 'The speech recognition service is busy. Please try again in a moment.',
         failed: 'Alfred could not start listening. Please try again, or type your message.',
@@ -258,6 +283,7 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
     depsRef.current.cancelListening();
     setListen('idle');
     setPartial('');
+    setLevel(null);
     setCancelled(true);
   }, []);
 
@@ -267,6 +293,11 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
     if (speechRef.current === 'unknown' || speechRef.current === 'failed') {
       const init = await depsRef.current.initSpeech();
       speechRef.current = init.status === 'ready' ? 'ready' : init.status;
+      if (init.status === 'ready') {
+        const name = settingsRef.current.voiceName;
+        if (name && depsRef.current.setVoice) await depsRef.current.setVoice(name);
+        if (alive.current) setOfflineVoice(init.offlineVoice ?? null);
+      }
       if (alive.current) setSpeechState(speechRef.current);
       if (init.status === 'ready' && !init.languageSupported && alive.current) {
         setNotice("This phone's Text-to-Speech voice does not support its current language, so spoken answers may not sound right.");
@@ -300,6 +331,9 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
     listenState,
     listening: listenState !== 'idle',
     partial,
+    level,
+    offlineVoice,
+    offlineReady: !!status?.offlineReady,
     requestingMic,
     cancelled,
     notice,
@@ -314,6 +348,8 @@ export function useAlfredVoice({ active, settings, onText }: Opts, deps: VoiceDe
     speak,
     stopSpeaking,
     testVoice,
+    getVoices: () => depsRef.current.getVoices?.() ?? Promise.resolve({ voices: [], current: null }),
+    setVoice: (n: string) => depsRef.current.setVoice?.(n) ?? Promise.resolve(false),
     openSettings: () => depsRef.current.openSettings(),
     refresh,
   };

@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, NavigationContainer, Theme } from '@react-navi
 import { Icon, IconName } from '../components/Icon';
 import { SideMenu } from '../components/SideMenu';
 import { AlfredModal } from '../screens/alfred/AlfredScreen';
+import { useAlfredLink } from '../hooks/useAlfredLink';
 import { syncReminders } from '../hooks/alfredRuntime';
 import { navigationRef } from './navigationRef';
 import { DashboardScreen } from '../screens/DashboardScreen';
@@ -37,6 +38,7 @@ const ICONS: Record<keyof RootTabParamList, IconName> = {
 };
 
 export function RootNavigator() {
+  useAlfredLink();
   const t = useTheme();
   const w = useWindowClass();
   // Once at start-up: set any reminder Android lost (for example after a force-stop) again. Reads nothing else and asks nothing.

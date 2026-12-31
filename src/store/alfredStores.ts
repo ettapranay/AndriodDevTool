@@ -212,8 +212,97 @@ export function recoverAlfredState(now: number = Date.now()): { journal: 'none' 
   return { journal, repaired: fix.fixes.length };
 }
 
+// ---- custom commands: aliases, favourites, history (local only) -------------------------------------------
+export type CommandAlias = { phrase: string; target: string };
+export type CommandHistoryItem = { text: string; at: number };
+export const MAX_ALIASES = 30;
+export const MAX_FAVOURITES = 20;
+export const MAX_HISTORY = 50;
+
+type CommandsState = {
+  aliases: CommandAlias[];
+  favourites: string[];
+  history: CommandHistoryItem[];
+  addAlias: (a: CommandAlias) => boolean;
+  removeAlias: (phrase: string) => boolean;
+  addFavourite: (text: string) => boolean;
+  removeFavourite: (index: number) => boolean;
+  record: (text: string, at?: number) => void;
+};
+
+export function sanitizeCommands(raw: unknown): { aliases: CommandAlias[]; favourites: string[]; history: CommandHistoryItem[] } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const s = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, max) : null);
+  const aliases: CommandAlias[] = [];
+  for (const a of Array.isArray(o.aliases) ? o.aliases : []) {
+    const r = (a ?? {}) as Record<string, unknown>;
+    const phrase = s(r.phrase, 60);
+    const target = s(r.target, 200);
+    if (phrase && target && !aliases.some(x => x.phrase === phrase)) aliases.push({ phrase, target });
+  }
+  const favourites = (Array.isArray(o.favourites) ? o.favourites : []).map(f => s(f, 200)).filter((x): x is string => !!x);
+  const history: CommandHistoryItem[] = [];
+  for (const h of Array.isArray(o.history) ? o.history : []) {
+    const r = (h ?? {}) as Record<string, unknown>;
+    const text = s(r.text, 200);
+    if (text && typeof r.at === 'number' && Number.isFinite(r.at)) history.push({ text, at: r.at });
+  }
+  return { aliases: aliases.slice(0, MAX_ALIASES), favourites: [...new Set(favourites)].slice(0, MAX_FAVOURITES), history: history.slice(-MAX_HISTORY) };
+}
+
+export const useAlfredCommands = create<CommandsState>()(
+  persist(
+    (set, get) => ({
+      aliases: [],
+      favourites: [],
+      history: [],
+      addAlias: a => {
+        const phrase = a.phrase.trim().toLowerCase();
+        const cur = get().aliases.filter(x => x.phrase !== phrase);
+        if (!phrase || !a.target.trim() || cur.length >= MAX_ALIASES) return false;
+        set({ aliases: [...cur, { phrase, target: a.target.trim() }] });
+        return true;
+      },
+      removeAlias: phrase => {
+        const p = phrase.trim().toLowerCase();
+        const next = get().aliases.filter(x => x.phrase !== p);
+        if (next.length === get().aliases.length) return false;
+        set({ aliases: next });
+        return true;
+      },
+      addFavourite: text => {
+        const t = text.trim();
+        const cur = get().favourites;
+        if (!t || cur.includes(t) || cur.length >= MAX_FAVOURITES) return false;
+        set({ favourites: [...cur, t] });
+        return true;
+      },
+      removeFavourite: index => {
+        const cur = get().favourites;
+        if (index < 0 || index >= cur.length) return false;
+        set({ favourites: cur.filter((_, i) => i !== index) });
+        return true;
+      },
+      record: (text, at = Date.now()) => {
+        const t = text.trim().slice(0, 200);
+        if (!t) return;
+        const cur = get().history;
+        if (cur.length && cur[cur.length - 1].text === t) return;
+        set({ history: [...cur, { text: t, at }].slice(-MAX_HISTORY) });
+      },
+    }),
+    {
+      name: 'andriodcheck-alfred-commands',
+      version: 1,
+      storage,
+      partialize: s => ({ aliases: s.aliases, favourites: s.favourites, history: s.history }),
+      merge: (p, cur) => ({ ...cur, ...sanitizeCommands(p) }),
+    },
+  ),
+);
+
 // ---- UI only (never saved) -------------------------------------------------------------------------------
-export type AlfredSection = 'home' | 'chat' | 'routine' | 'notes' | 'reminders' | 'settings';
+export type AlfredSection = 'home' | 'chat' | 'routine' | 'notes' | 'reminders' | 'voice' | 'settings';
 
 type UiState = {
   open: boolean;

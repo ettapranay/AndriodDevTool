@@ -173,6 +173,7 @@ export function sanitizeSettings(raw: unknown): AlfredSettings {
     confirmPhoneControls: bool(raw.confirmPhoneControls, d.confirmPhoneControls),
     taskNotifications: bool(raw.taskNotifications, d.taskNotifications),
     voiceLanguage: lang,
+    voiceName: typeof raw.voiceName === 'string' && raw.voiceName.length > 0 && raw.voiceName.length <= 120 ? raw.voiceName : null,
   };
 }
 

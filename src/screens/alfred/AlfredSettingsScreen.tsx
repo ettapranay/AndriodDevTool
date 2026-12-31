@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConfirmationDialog } from '../../components/ConfirmationDialog';
+import { ACTIVATION_OPTIONS } from '../../core/alfred/activation';
 import { MAX_RATE, MIN_RATE } from '../../core/alfred/types';
 import type { useAlfred } from '../../hooks/useAlfred';
 import { getReminderStatus, openNotificationSettings, ReminderStatus } from '../../native/alfredReminders';
@@ -29,6 +30,12 @@ export function AlfredSettingsScreen({ alfred }: { alfred: Alfred }) {
   const [category, setCategory] = useState('');
   const [catError, setCatError] = useState<string | null>(null);
   const [rem, setRem] = useState<ReminderStatus | null>(null);
+  const [voices, setVoices] = useState<{ name: string; language: string }[] | null>(null);
+  const pickVoices = async () => {
+    await voice.testVoice(); // starts the engine so its installed voices can be listed
+    const r = await voice.getVoices();
+    setVoices(r.voices);
+  };
 
   useEffect(() => {
     voice.loadLanguages();
@@ -68,7 +75,30 @@ export function AlfredSettingsScreen({ alfred }: { alfred: Alfred }) {
         <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
           <Button label="Test the voice" variant="secondary" onPress={voice.testVoice} />
           {voice.speaking ? <Button label="Stop speaking" variant="secondary" onPress={voice.stopSpeaking} /> : null}
+          <Button label="Choose an offline voice" variant="secondary" onPress={pickVoices} />
         </View>
+        {voices ? (
+          voices.length ? (
+            <View style={[styles.wrap, { marginTop: spacing.sm }]}>
+              <ChoiceChip label="Phone default" selected={settings.voiceName == null} onPress={() => update({ voiceName: null })} />
+              {voices.slice(0, 24).map(v => (
+                <ChoiceChip
+                  key={v.name}
+                  label={`${v.language} · ${v.name.slice(0, 18)}`}
+                  selected={settings.voiceName === v.name}
+                  onPress={async () => {
+                    if (await voice.setVoice(v.name)) update({ voiceName: v.name });
+                  }}
+                />
+              ))}
+            </View>
+          ) : (
+            <Text style={[typography.label, { color: t.textMuted, marginTop: spacing.sm }]}>This phone's Text-to-Speech engine does not list any installed offline voices, so voice selection is not available. Alfred uses its default voice.</Text>
+          )
+        ) : null}
+        {voice.offlineVoice === false ? (
+          <Text style={[typography.label, { color: t.warning, marginTop: spacing.sm }]}>The current Text-to-Speech voice may need the internet. Install an offline voice for your language in Android's Text-to-speech settings.</Text>
+        ) : null}
       </InfoCard>
 
       <InfoCard title="Voice input language">
@@ -131,10 +161,20 @@ export function AlfredSettingsScreen({ alfred }: { alfred: Alfred }) {
 
       <InfoCard title="Status">
         <MetricRow label="Speech recognition" value={!voice.statusRead ? 'Checking…' : status?.recognitionAvailable ? 'Available' : 'Not installed on this phone'} />
-        <MetricRow label="Recognition on the phone itself" value={!voice.statusRead ? 'Checking…' : status?.onDeviceAvailable ? 'Available' : 'Not reported'} />
+        <MetricRow label="Offline (on-device) recognition" value={!voice.statusRead ? 'Checking…' : status?.offlineReady ? 'Reported available. Not yet verified by a spoken test.' : 'Unavailable: voice input is off, typing works'} />
         <MetricRow label="Microphone permission" value={voice.mic === 'granted' ? 'Allowed' : voice.mic === 'blocked' ? 'Blocked in Android settings' : voice.mic === 'denied' ? 'Not allowed' : 'Asked when you tap the microphone'} />
         <MetricRow label="Spoken answers (Text-to-Speech)" value={voice.speechState === 'ready' ? 'Ready' : voice.speechState === 'unavailable' ? 'No engine installed' : voice.speechState === 'failed' ? 'Did not start' : 'Starts when Alfred first speaks'} />
         {voice.mic === 'blocked' ? <View style={{ marginTop: spacing.sm }}><Button label="Open app settings" variant="secondary" onPress={voice.openSettings} /></View> : null}
+      </InfoCard>
+
+      <InfoCard title="Ways to open Alfred">
+        {ACTIVATION_OPTIONS.map(o => (
+          <View key={o.id} style={{ marginBottom: spacing.sm }}>
+            <Text style={[typography.heading, { color: t.text }]}>{o.name}{o.supported ? '' : ' (not available)'}</Text>
+            <Text style={[typography.body, { color: t.textMuted }]}>{o.how}</Text>
+          </View>
+        ))}
+        <Text style={[typography.label, { color: t.textMuted }]}>Alfred listens only after you tap the microphone, never in the background, and everything works offline.</Text>
       </InfoCard>
 
       <InfoCard title="Your data">

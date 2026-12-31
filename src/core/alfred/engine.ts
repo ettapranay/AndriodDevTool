@@ -6,6 +6,9 @@ import type { MemoryInfo } from '../../native/memoryInfo';
 import type { BluetoothStatus } from '../../native/bluetoothInfo';
 import type { NfcStatus } from '../../native/nfcInfo';
 import type { StorageInfo } from '../../native/storageInfo';
+import type { CpuSample, CpuStatic } from '../../native/cpuInfo';
+import type { NetworkInfo } from '../../native/networkInfo';
+import type { UsbStatus } from '../../native/usbInfo';
 import { addDays, dateKey, describeDate, describeWhen, extractWhen, formatTime, isValidTime, toMs } from './dateTime';
 import type { AlfredService } from './service';
 import { Intent, matchIntent, NavTarget, parseTaskDraft, TaskDraft } from './intents';
@@ -14,7 +17,7 @@ import { isActive, reminderState, sortReminders } from './reminderManager';
 import * as R from './responses';
 import { isNo, isYes, keywords, matchScore, normalize, parseText, Parsed } from './text';
 import { findTasks, isOverdue, nextTask, queryTasks, sortTasks, TaskQuery, tidyTitle } from './taskManager';
-import { AlfredSettings, DEFAULT_CATEGORIES, Note, Priority, Reminder, Task } from './types';
+import { AlfredSettings, DEFAULT_CATEGORIES, makeId, Note, Priority, Reminder, Task } from './types';
 
 /**
  * Alfred's command executor. It takes already-parsed sentences (see intents.ts), reads real data through `AlfredDeps` and answers.
@@ -38,6 +41,26 @@ export type AlfredDeps = {
   nfc: () => Promise<NfcStatus | null>;
   gps: () => Promise<GnssServiceStatus | null>;
   navigate: (t: NavTarget) => 'ok' | 'unavailable';
+  /** Optional readings for voice questions. A missing reader means "I could not read that". */
+  cpu?: () => Promise<{ info: CpuStatic; sample: CpuSample | null } | null>;
+  sensors?: () => Promise<number | null>;
+  network?: () => Promise<NetworkInfo | null>;
+  usb?: () => Promise<UsbStatus | null>;
+  /** Opens a system settings screen (Android does not let apps switch radios). Resolves false if it could not open. */
+  openSystemSettings?: (what: string) => Promise<boolean>;
+  /** Spoken-answer controls. */
+  voice?: { muted: () => boolean; setMuted: (m: boolean) => void; rate: () => number; setRate: (r: number) => void };
+  /** Local aliases, favourite commands and command history. */
+  commands?: {
+    aliases: () => { phrase: string; target: string }[];
+    addAlias: (phrase: string, target: string) => boolean;
+    removeAlias: (phrase: string) => boolean;
+    favourites: () => string[];
+    addFavourite: (text: string) => boolean;
+    removeFavourite: (index: number) => boolean;
+    history: () => { text: string; at: number }[];
+    record: (text: string) => void;
+  };
   /** Read access to the saved data. Every change goes through `repo`, which validates it and commits it atomically. */
   data: {
     tasks: () => Task[];
@@ -70,6 +93,17 @@ const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 export function createAlfred(deps: AlfredDeps) {
   let pending: Pending | null = null;
   let lastNoteId: string | null = null;
+  // ---- short-lived conversation context (no generative AI: a few remembered facts, forgotten after a few minutes) ----------
+  type Topic = { kind: 'torch' } | { kind: 'info' } | { kind: 'task'; id: string; title: string };
+  let topic: (Topic & { at: number }) | null = null;
+  let lastReply = '';
+  let lastCommand: string | null = null;
+  /** Operation ids: the same task spoken twice within a few seconds (a repeated voice event) is saved once. */
+  const opIds = new Map<string, { id: string; at: number }>();
+  const OP_WINDOW_MS = 15000;
+  const setTopic = (t: Topic) => {
+    topic = { ...t, at: deps.now() };
+  };
 
   const say = (text: string, extra: Omit<AlfredReply, 'text'> = {}): AlfredReply => ({ text, ...extra });
   /** A reply that keeps the current question open (used when an answer could not be understood). */
@@ -141,9 +175,16 @@ export function createAlfred(deps: AlfredDeps) {
 
   async function finishTask(d: TaskDraft & { title: string }): Promise<AlfredReply> {
     const now = deps.now();
-    const res = await deps.repo.createTask({ title: d.title, category: d.category ?? 'Other', priority: d.priority ?? 'medium', dueDate: d.date, timeText: d.time ?? '' });
+    const key = `${normalize(d.title)}|${d.date ?? ''}|${d.time ?? ''}`;
+    for (const [k, v] of opIds) if (now - v.at > OP_WINDOW_MS) opIds.delete(k);
+    const prior = opIds.get(key);
+    const opId = prior?.id ?? makeId('task', now);
+    if (!prior) opIds.set(key, { id: opId, at: now });
+    const res = await deps.repo.createTask({ title: d.title, category: d.category ?? 'Other', priority: d.priority ?? 'medium', dueDate: d.date, timeText: d.time ?? '' }, { id: opId });
     if (!res.ok) return say(`I could not save that task. ${res.error}`);
     const task = res.task;
+    setTopic({ kind: 'task', id: task.id, title: task.title });
+    if (res.duplicate) return say(`I already added "${task.title}" a moment ago, so I did not add it again.`);
     let tail = '';
     let notify = false;
     if (res.outcome) {
@@ -243,6 +284,7 @@ export function createAlfred(deps: AlfredDeps) {
     const hit = deps.data.tasks().filter(t => ids.includes(t.id) && !t.done);
     const n = await deps.repo.completeTasks(ids);
     if (!n) return say('I could not mark that as completed. Nothing was changed.');
+    if (n === 1 && hit[0]) setTopic({ kind: 'task', id: hit[0].id, title: hit[0].title });
     return say(n === 1 ? `Marked "${hit[0].title}" as completed. Well done.` : `Marked ${n} tasks as completed. Well done.`);
   }
 
@@ -254,6 +296,7 @@ export function createAlfred(deps: AlfredDeps) {
   }
 
   async function editTask(task: Task, a: Record<string, unknown>): Promise<AlfredReply> {
+    setTopic({ kind: 'task', id: task.id, title: task.title });
     const now = deps.now();
     const newSnapped = a.newSnapped as string[];
     const newTokens = a.newTokens as string[];
@@ -359,6 +402,7 @@ export function createAlfred(deps: AlfredDeps) {
 
   // ---- phone and device ----------------------------------------------------------------------------------
   async function torch(mode: string): Promise<AlfredReply> {
+    setTopic({ kind: 'torch' });
     const st = await deps.torch.state();
     if (st && !st.supported) return say('Your phone does not support flashlight control.');
     if (mode === 'ask') {
@@ -498,6 +542,60 @@ export function createAlfred(deps: AlfredDeps) {
     });
   }
 
+  // ---- spoken-answer controls, system questions, aliases ------------------------------------------------------
+  const clampRate = (r: number) => Math.min(2, Math.max(0.5, Math.round(r * 4) / 4));
+
+  async function system(kind: string): Promise<AlfredReply> {
+    switch (kind) {
+      case 'cpu': {
+        const c = deps.cpu ? await deps.cpu() : null;
+        if (!c) return say('I could not read the processor right now.');
+        const n = c.info.cores.length;
+        const max = Math.max(0, ...c.info.cores.map(x => x.maxKhz ?? 0));
+        const th = c.sample?.thermalStatus;
+        return say(`Your phone has ${n} CPU cores${max ? `, and the fastest can reach ${(max / 1e6).toFixed(2)} gigahertz` : ''}.${th ? ` Android reports the thermal status as ${th === 'none' ? 'normal' : th}.` : ''}`);
+      }
+      case 'sensors': {
+        const n = deps.sensors ? await deps.sensors() : null;
+        return say(n == null ? 'I could not read the sensor list right now.' : `Your phone reports ${n} sensors.`);
+      }
+      case 'network': {
+        const n = deps.network ? await deps.network() : null;
+        if (!n) return say('I could not read the network state right now.');
+        if (n.airplaneMode) return say('Airplane mode is on, so there is no network connection.');
+        if (!n.connected) return say(`You are not connected to a network${n.wifiEnabled ? '' : ', and Wi-Fi is off'}.`);
+        const names: Record<string, string> = { wifi: 'Wi-Fi', cellular: 'mobile data', ethernet: 'Ethernet', bluetooth: 'Bluetooth', vpn: 'a VPN' };
+        const via = n.transports.map(x => names[x] ?? x).join(' and ') || 'a network';
+        const net = n.hasInternet === false ? ', but Android says it has no internet access' : n.captivePortal ? ', but it needs a sign-in page first' : '';
+        const sig = n.onWifi && n.wifi?.rssiDbm != null ? ` The Wi-Fi signal is ${n.wifi.rssiDbm} dBm.` : '';
+        return say(`You are connected over ${via}${net}.${sig}`);
+      }
+      default: {
+        const u = deps.usb ? await deps.usb() : null;
+        if (!u) return say('I could not read the USB state right now.');
+        const src: Record<string, string> = { usb: 'a USB source', ac: 'a wall charger', wireless: 'a wireless charger', dock: 'a dock' };
+        const plug = u.plugged === 'none' ? 'Your phone is not plugged into anything.' : src[u.plugged] ? `Your phone is plugged into ${src[u.plugged]}.` : 'Android did not report what the phone is plugged into.';
+        const otg = !u.featureHost ? ' This phone does not report USB host (OTG) support.' : u.deviceCount == null ? ' I could not read attached USB devices.' : ` ${u.deviceCount} USB ${u.deviceCount === 1 ? 'device is' : 'devices are'} attached through OTG.`;
+        return say(plug + otg);
+      }
+    }
+  }
+
+  const aliasKey = (s: string) => parseText(s).tokens.join(' ');
+
+  function addAlias(phraseRaw: string, targetRaw: string): AlfredReply {
+    const cmds = deps.commands;
+    if (!cmds) return say('Custom commands are not available in this build.');
+    const phrase = aliasKey(phraseRaw);
+    const target = targetRaw.trim();
+    const words = phrase.split(' ').filter(Boolean).length;
+    if (!phrase || words > 6) return say('Please use a short phrase of one to six words for the shortcut.');
+    if (matchIntent(parseText(phrase), deps.now()).id !== 'unknown') return say(`"${phrase}" already means something to me, so I cannot use it as a shortcut. Please choose another phrase.`);
+    if (cmds.aliases().some(a => aliasKey(a.phrase) === aliasKey(target))) return say('That target is another shortcut. A shortcut must point to a normal command.');
+    if (matchIntent(parseText(target), deps.now()).id === 'unknown') return say(`I do not understand "${target}" as a command, so I did not save the shortcut.`);
+    return cmds.addAlias(phrase, target) ? say(`Done. When you say "${phrase}", I will do "${target}".`) : say('I could not save that shortcut. You may have reached the limit.');
+  }
+
   // ---- dispatcher ----------------------------------------------------------------------------------------
   async function run(intentIn: Intent): Promise<AlfredReply> {
     const i = intentIn;
@@ -525,9 +623,61 @@ export function createAlfred(deps: AlfredDeps) {
           return say('Done. The conversation history is cleared.');
         });
 
+      case 'voice.mute':
+        if (!deps.voice) return say('Voice controls are not available in this build.');
+        deps.voice.setMuted(true);
+        return say('Okay, I will stay quiet and reply in text only. Say "unmute" when you want me to speak again.');
+      case 'voice.unmute':
+        if (!deps.voice) return say('Voice controls are not available in this build.');
+        deps.voice.setMuted(false);
+        return say('I can speak again.');
+      case 'voice.repeat': return say(lastReply || 'I have not said anything yet.');
+      case 'voice.rate': {
+        if (!deps.voice) return say('Voice controls are not available in this build.');
+        const cur = deps.voice.rate();
+        const next = clampRate(cur + (a.dir as number) * 0.25);
+        if (next === cur) return say(`I am already speaking as ${(a.dir as number) > 0 ? 'fast' : 'slowly'} as I can.`);
+        deps.voice.setRate(next);
+        return say(`Okay, I will speak ${(a.dir as number) > 0 ? 'faster' : 'slower'}.`);
+      }
+      case 'system': setTopic({ kind: 'info' }); return system(a.kind as string);
+      case 'diag.full': {
+        const ok = deps.navigate({ type: 'tab', tab: 'Dashboard', kind: 'dashboard', id: 'diagnosis', label: 'Full diagnosis' });
+        return ok === 'ok' ? say('Opening Full diagnosis. Tap Start there to run all the checks. I cannot run it silently.') : say('I could not open Full diagnosis right now.');
+      }
+      case 'settings.open': {
+        const what = a.what as string;
+        const name: Record<string, string> = { bluetooth: 'Bluetooth', wifi: 'Wi-Fi', location: 'Location', nfc: 'NFC' };
+        const opened = deps.openSystemSettings ? await deps.openSystemSettings(what) : false;
+        return say(opened ? `Android does not let apps switch ${name[what] ?? what} on or off, so I opened its settings. You can change it there.` : `Android does not let apps switch ${name[what] ?? what} on or off. Please open Android Settings and change it there.`);
+      }
+      case 'alias.add': return addAlias(a.phrase as string, a.target as string);
+      case 'alias.list': {
+        const l = deps.commands?.aliases() ?? [];
+        return say(l.length ? `Your shortcuts:\n${l.map(x => `• "${x.phrase}" → ${x.target}`).join('\n')}` : 'You have no shortcuts yet. Say "When I say start my day do show my tasks for today".');
+      }
+      case 'alias.remove': return say(deps.commands?.removeAlias(aliasKey(a.phrase as string)) ? 'Done. I removed that shortcut.' : 'I could not find a shortcut with that phrase.');
+      case 'fav.add': {
+        if (!lastCommand) return say('There is no earlier command to save yet.');
+        return say(deps.commands?.addFavourite(lastCommand) ? `Saved "${lastCommand}" as a favourite.` : 'It is already a favourite, or the favourites list is full.');
+      }
+      case 'fav.list': {
+        const l = deps.commands?.favourites() ?? [];
+        return say(l.length ? `Your favourite commands:\n${l.map((x, n) => `${n + 1}. ${x}`).join('\n')}\nSay "run favourite 1".` : 'You have no favourite commands yet. After a command, say "save that as a favourite".');
+      }
+      case 'fav.run': {
+        const l = deps.commands?.favourites() ?? [];
+        const f = l[(a.n as number) - 1];
+        return f ? handle(f) : say(`I do not have a favourite number ${a.n}.`);
+      }
+      case 'fav.remove': return say(deps.commands?.removeFavourite((a.n as number) - 1) ? 'Done. I removed that favourite.' : `I do not have a favourite number ${a.n}.`);
+      case 'history.list': {
+        const l = (deps.commands?.history() ?? []).slice(-8).reverse();
+        return say(l.length ? `Your recent commands:\n${l.map((x, n) => `${n + 1}. ${x.text}`).join('\n')}` : 'You have not given me any commands yet.');
+      }
       case 'torch': return torch(a.mode as string);
-      case 'battery': return battery(a.kind as string);
-      case 'device': return device(a.kind as string);
+      case 'battery': setTopic({ kind: 'info' }); return battery(a.kind as string);
+      case 'device': setTopic({ kind: 'info' }); return device(a.kind as string);
       case 'nav': return navigate(a);
 
       case 'task.addPrompt': return advanceTaskDraft({ title: '', date: null, time: null, priority: null, category: null, needsMeridiem: null, assumptions: [], hadWhen: false });
@@ -692,9 +842,41 @@ export function createAlfred(deps: AlfredDeps) {
     }
   }
 
+  const INFO_FOLLOW: Record<string, string> = {
+    ram: 'how much ram do i have', memory: 'how much ram do i have', storage: 'how much storage is free', space: 'how much storage is free',
+    battery: "what's my battery level", bluetooth: 'is bluetooth on', nfc: 'does my phone have nfc', gps: 'is gps on', location: 'is gps on',
+    cpu: 'what is my cpu', processor: 'what is my cpu', network: 'what is my network status', wifi: 'what is my network status', 'wi fi': 'what is my network status',
+    internet: 'what is my network status', sensors: 'how many sensors do i have', sensor: 'how many sensors do i have', usb: 'what is my usb status',
+  };
+
+  /** Rewrites a follow-up ("turn it off", "what about storage", "mark it done") into a full command using the remembered topic. */
+  function followUp(p: Parsed, input: string): string | null {
+    if (!topic || deps.now() - topic.at > PENDING_MS) return null;
+    const t = p.tokens.join(' ');
+    if (topic.kind === 'torch') {
+      const m = /^(?:and |now |then )?(?:turn|switch) (?:it )?(?:back )?(on|off)(?: again)?$/.exec(t) ?? /^(?:and |now |then )?(?:turn|switch) (on|off) again$/.exec(t);
+      if (m) return `turn ${m[1]} the flashlight`;
+      if (/^(?:toggle|flip) (?:it|that)$/.test(t)) return 'toggle the flashlight';
+    }
+    if (topic.kind !== 'task') {
+      const m = /^(?:and |what about |how about )(?:my |the )?(ram|memory|storage|space|battery|bluetooth|nfc|gps|location|cpu|processor|network|wifi|wi fi|internet|sensors?|usb)(?: then)?$/.exec(t);
+      if (m) return INFO_FOLLOW[m[1]] ?? null;
+    }
+    if (topic.kind === 'task' && /^(?:mark|complete|finish|delete|remove|move|reschedule|postpone|push|rename|make|change|set|update|tick|check)\b/.test(t) && /\b(?:it|its|that task|this task|that one|this one)\b/.test(t)) {
+      return input.replace(/\b(?:that task|this task|that one|this one|its|it)\b/i, topic.title);
+    }
+    return null;
+  }
+
   async function handle(input: string): Promise<AlfredReply> {
+    const r = await handleInner(input);
+    if (r.text && !/^(?:repeat|say)\b/i.test(input.trim()) ) lastReply = r.text;
+    return r;
+  }
+
+  async function handleInner(input: string): Promise<AlfredReply> {
     const now = deps.now();
-    const p = parseText(input);
+    let p = parseText(input);
     if (pending && pending.expiresAt < now) pending = null;
     if (pending) {
       const cur = pending;
@@ -709,7 +891,25 @@ export function createAlfred(deps: AlfredDeps) {
       if (r) return r;
       // Not an answer to the question: treat it as a new command (the old question is dropped).
     }
-    return run(matchIntent(p, now));
+    // custom shortcut: the phrase is replaced by the command it stands for (one step only, never chained)
+    const alias = deps.commands?.aliases().find(x => aliasKey(x.phrase) === p.tokens.join(' '));
+    if (alias) {
+      input = alias.target;
+      p = parseText(input);
+    } else {
+      const rewritten = followUp(p, input);
+      if (rewritten) {
+        input = rewritten;
+        p = parseText(input);
+      }
+    }
+    const intentNow = matchIntent(p, now);
+    const skip = /^(?:unknown|empty|ack|cancel|history\.|alias\.|fav\.|voice\.repeat|thanks|goodbye|greeting)/;
+    if (!skip.test(intentNow.id)) {
+      lastCommand = input;
+      deps.commands?.record(input);
+    }
+    return run(intentNow);
   }
 
   return {
@@ -718,6 +918,7 @@ export function createAlfred(deps: AlfredDeps) {
     reset: () => {
       pending = null;
       lastNoteId = null;
+      topic = null;
     },
   };
 }

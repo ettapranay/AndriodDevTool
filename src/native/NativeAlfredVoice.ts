@@ -12,21 +12,25 @@ import { TurboModuleRegistry } from 'react-native';
  * The module is looked up with get() so a build or test without it degrades to "unavailable".
  */
 export interface Spec extends TurboModule {
-  /** One-shot read: { recognitionAvailable, onDeviceAvailable, micGranted, listening, speaking }. */
+  /** One-shot read: { recognitionAvailable, onDeviceAvailable, offlineReady, micGranted, listening, speaking }. */
   getStatus(): Promise<Object>;
   /** Languages the recognition provider reports, if it reports any: { languages: string[], preferred: string | null }. */
   getRecognitionLanguages(): Promise<Object>;
-  /** languageTag '' = the phone's default. Resolves { status: 'started' | 'unavailable' | 'permissionRequired' | 'busy' | 'failed', message? }. */
+  /** languageTag '' = the phone's default. Resolves { status: 'started' | 'unavailable' | 'offlineUnavailable' | 'permissionRequired' | 'busy' | 'failed', message? }. */
   startListening(sessionId: number, languageTag: string): Promise<Object>;
   /** The user finished talking: recognise what was heard so far. */
   stopListening(): void;
   /** Discards the listening session without a result. */
   cancelListening(): void;
-  /** Starts the Text-to-Speech engine. Resolves { status: 'ready' | 'unavailable' | 'failed', languageSupported?, languageTag?, message? }. */
+  /** Starts the Text-to-Speech engine. Resolves { status: 'ready' | 'unavailable' | 'failed', offlineVoice?, languageSupported?, languageTag?, message? }. */
   initSpeech(): Promise<Object>;
   /** Speaks text (queue flushed). rate 0.5..2, volume 0..1. Resolves { status: 'started' | 'unavailable' | 'failed', message? }. */
   speak(utteranceId: number, text: string, rate: number, volume: number): Promise<Object>;
   stopSpeaking(): void;
+  /** Installed Text-to-Speech voices that need no network: { voices: [{ name, language }], current: string | null }. Call after initSpeech(). */
+  getVoices(): Promise<Object>;
+  /** Selects an installed offline voice by name. Resolves { status: 'ok' | 'failed' }. */
+  setVoice(name: string): Promise<Object>;
 }
 
 export default TurboModuleRegistry.get<Spec>('AlfredVoice');

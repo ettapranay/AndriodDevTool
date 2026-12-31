@@ -1788,7 +1788,7 @@ If the TypeScript spec and the Kotlin class disagree, the build fails. This is a
 
 ## 20. Tests that check the code
 
-Run with `npm test`. There are **63 test files with 1,514 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
+Run with `npm test`. There are **68 test files with 1,579 tests**, all passing at the time of writing. The pure `core/` logic is where most tests are, because it can be tested without a phone.
 
 | File | Checks |
 |---|---|
@@ -1925,6 +1925,61 @@ After the redesign, the whole app was given one set of visual rules, so every sc
 **What was checked on a real phone (Redmi A5, portrait unless noted):** Dashboard, Hardware (CPU, Battery, Memory, Network, Display, Camera), Sensors, Tests, Tools (menu and Leveler), Settings, About, Privacy, Health history, the side menu, and Alfred (Home, Chat, Routine, Notes, Settings, the keyboard and a dialog). Dark theme was seen on Tests and Alfred Chat; landscape on the Dashboard. **Not checked on a screen:** tablets, foldables, split-screen, most individual tools, the hardware tests and Full diagnosis while running, and dark theme or landscape on most screens.
 
 **Known leftovers.** The history-clearing and reset confirmations in the Settings tab, Health history and the Bluetooth tool still use Android's system dialog, so they look different from Alfred's. The Hardware, Sensors, Tests, Tools, Settings, About, Privacy and Diagnosis screens have only the centred column and margins on wide windows, not their own tablet layouts.
+
+## 22d. Alfred "Sky Blue Wave": offline voice assistant
+
+This section describes the offline voice upgrade of Alfred. Nothing was rebuilt: it extends the existing Alfred, its stores and its engine.
+
+### Rules it follows
+- **Offline only.** No cloud AI, no online API, no backend, no analytics. Audio is never sent or saved by the app.
+- **The microphone starts only when the user taps the mic button.** No wake word, no background service, no secret listening. It stops on Stop, Cancel, a result, an error, the app going to the background, closing Alfred and unmounting.
+- **Honest about limits.** Offline recognition is never claimed to work unless Android reports it. On the test phone (Redmi A5 / POCO C71, Android 15) Android reports **no on-device recognizer**, so voice input is off there and typing works.
+
+### Offline speech recognition
+File: `android/app/src/main/java/com/pranay/androidcheck/alfred/AlfredVoiceModule.kt`
+- Uses `SpeechRecognizer.createOnDeviceSpeechRecognizer` (Android 13+) and only when `isOnDeviceRecognitionAvailable()` is true, with `EXTRA_PREFER_OFFLINE`.
+- It **never** falls back to the default recognizer (that one may use a server). If no on-device recognizer exists, `startListening` answers `offlineUnavailable`.
+- `getStatus()` gained `offlineReady`. `onRmsChanged` now emits a throttled `rms` event (level 0..1, about 16 per second) so the wave can follow the real microphone.
+- Text to speech: `getVoices()` lists installed voices that need no network, `setVoice(name)` selects one, and `initSpeech` reports `offlineVoice` (whether the current voice works offline). It prefers an installed voice when the default one needs a network.
+- Codegen spec: `src/native/NativeAlfredVoice.ts`. Typed wrapper: `src/native/alfredVoice.ts`.
+
+If offline recognition is missing the app shows **"Offline speech recognition is unavailable"**, explains that the offline language pack may be missing, and keeps typed chat and all local commands working (`src/hooks/useAlfredVoice.ts`: `OFFLINE_UNAVAILABLE_TITLE` / `_BODY`). Recognizer errors about language or network are rewritten to point at the missing offline pack.
+
+### The Voice screen
+Files: `src/screens/alfred/VoicePanel.tsx`, `SkyWave.tsx`, `waveModel.ts`. It is a new **Voice** tab in Alfred (`AlfredSection` gained `'voice'`).
+- Top: name, status, offline badge, Back and Close. Centre: the wave. Bottom: "You said", Alfred's answer, and the buttons mute/unmute, repeat, mic, stop, and type instead.
+- Safe areas are respected. On wide landscape windows the wave and the text/buttons sit side by side.
+- While this screen is open, recognised words are sent straight away and answers are spoken (unless muted). This is a flag, `setVoiceMode`, in `src/hooks/useAlfred.ts`.
+- Theme: new palette fields in `src/theme/colors.ts` (`wave`, `waveAlt`, `waveHighlight`, `waveBg`, `waveSurface`, `waveMuted`, `waveText`). Dark uses `#38BDF8`, `#0EA5E9`, `#7DD3FC`, `#07111F`, `#0B1B2B`, `#9CB5C9`. Light uses softer matching sky-blue values.
+
+### The wave
+- `waveModel.ts` is pure: it maps the state and the real mic level to amplitude, speed, pulse and tone. States: idle (calm), listening, processing (pulse), speaking, error (subtle warning colour), cancelled (returns to idle look).
+- Listening reacts to a **real** level only when one has arrived. Without one it is marked decorative. Speaking has no audio-level feed from text to speech, so it follows the speaking state and is decorative. Nothing fakes microphone activity.
+- `SkyWave.tsx` draws three sine layers once with react-native-svg and animates them with the native driver. The loop is stopped when the state needs no motion, and "remove animations" makes it completely still. The size comes from the measured area so it cannot clip.
+
+### Ways to open Alfred
+Files: `AlfredTileService.kt`, `res/xml/shortcuts.xml`, `res/drawable/ic_alfred_tile.xml`, `AndroidManifest.xml`, `src/core/alfred/activation.ts`, `src/hooks/useAlfredLink.ts`.
+- **Quick Settings tile "Alfred"** and **app-icon shortcut "Talk to Alfred"**. Both open `androidcheck://alfred`. JavaScript opens the Voice screen and never starts the microphone. A locked phone asks for the unlock first.
+- **In-app:** Dashboard "Open Alfred", the side menu, and the Voice tab.
+- **Not available:** a lock-screen shortcut (no API for ordinary apps) and the **physical power button**. Android reserves the power button for the system. The only route would be to become the default assistant app, which this app does not do. It uses no root, no Accessibility Service, no Device Owner and no hidden service, and it does not change any power-button setting. The list is shown in Alfred settings under "Ways to open Alfred".
+- No permission was added. The tile service uses Android's own binding permission.
+
+### New commands (engine)
+Files: `src/core/alfred/intents.ts`, `engine.ts`, `src/hooks/alfredRuntime.ts`.
+- **Tasks by voice:** "add a meeting tomorrow at 10 AM" (a date or time must be said), plus the existing add, list, overdue, complete, priority change, move to tomorrow, read aloud and count. Missing information is asked for; dates and times are never invented.
+- **No duplicates:** the same task spoken twice within 15 seconds uses one operation id with the existing `createTask({id})`, so it is saved once.
+- **Context follow-ups** (a few remembered facts, forgotten after 3 minutes or on reset, no generative AI): "turn on the torch" then "turn it off"; "what about storage" after an information question; "mark it done" after creating a task.
+- **Readings:** CPU, sensors, network, USB (loaded only when asked), plus the existing battery, charging, storage, RAM, Bluetooth, NFC, GPS and flashlight. "Full diagnosis" opens its screen.
+- **Things Android forbids:** "turn on Bluetooth / Wi-Fi / location / NFC" opens the right settings screen and says apps cannot switch them.
+- **Voice controls:** mute, unmute, repeat that, speak faster or slower, and offline voice choice (Alfred settings).
+- **Custom commands:** aliases ("when I say start my day do show my tasks for today"), favourites, and command history. They are stored in a new store `useAlfredCommands` (key `andriodcheck-alfred-commands`) in `src/store/alfredStores.ts`. An alias cannot hide a built-in command and must point to a command Alfred understands.
+- Existing Alfred data (tasks, notes, reminders, chat, settings) is untouched. Settings gained one field, `voiceName`, with a default.
+
+### Tests
+New files in `__tests__/`: `alfredWave.test.ts`, `alfredOfflineVoice.test.tsx`, `alfredVoiceCommands.test.ts`, `alfredActivation.test.tsx`, `alfredVoiceScreen.test.tsx`. They cover the wave model, the missing offline engine and language pack, no internet use, microphone lifecycle and level handling, text-to-speech and stop, the tile/shortcut/deep-link (including that the tile code contains no microphone code), the voice commands, aliases/favourites/history, context follow-ups, theme switching and the Voice screen.
+
+### Still to test on a real device
+Spoken recognition on a phone that reports an on-device recognizer, the wave reacting to speech, adding and using the real Quick Settings tile, the icon shortcut, the offline voice picker, dark theme and landscape on the Voice screen.
 
 ## 23. Glossary
 

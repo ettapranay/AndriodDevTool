@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -27,9 +28,10 @@ import java.util.Locale
 /**
  * Speech recognition and Text-to-Speech for Alfred.
  *
- *  - Recognition runs only between startListening() and a result / error / stop / cancel / pause / destroy. It uses the phone's own
- *    SpeechRecognizer service. This app never records, saves or uploads audio; the installed recognition service may itself use a
- *    network or on-device model according to its own settings, and the app does not claim otherwise.
+ *  - Recognition runs only between startListening() and a result / error / stop / cancel / pause / destroy. It is OFFLINE ONLY: it uses
+ *    SpeechRecognizer.createOnDeviceSpeechRecognizer (Android 13+) and only when isOnDeviceRecognitionAvailable() is true. There is no
+ *    fallback to the default (possibly cloud) recognizer: if the on-device recognizer or its language pack is missing, startListening()
+ *    answers "offlineUnavailable". This app never records, saves or uploads audio.
  *  - There is no hotword and no background service: leaving the foreground cancels listening and stops speech.
  *  - Text-to-Speech uses the engine installed on the phone and reports the language it actually accepted.
  */
@@ -76,11 +78,16 @@ class AlfredVoiceModule(private val reactContext: ReactApplicationContext) :
             "onDeviceAvailable",
             if (Build.VERSION.SDK_INT >= 31) safe { SpeechRecognizer.isOnDeviceRecognitionAvailable(reactContext) } ?: false else false,
         )
+        out.putBoolean("offlineReady", offlineSupported())
         out.putBoolean("micGranted", granted(Manifest.permission.RECORD_AUDIO))
         out.putBoolean("listening", recognizer != null)
         out.putBoolean("speaking", speaking)
         promise.resolve(out)
     }
+
+    /** True only when Android 13+ reports an on-device recognizer. Nothing else counts as offline. */
+    private fun offlineSupported(): Boolean =
+        Build.VERSION.SDK_INT >= 33 && (safe { SpeechRecognizer.isOnDeviceRecognitionAvailable(reactContext) } ?: false)
 
     /** Asks the recognition provider which languages it supports. Many providers answer nothing; then the list is empty. */
     override fun getRecognitionLanguages(promise: Promise) {
@@ -141,11 +148,21 @@ class AlfredVoiceModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    private var lastRms = 0L
+
     private fun listener(id: Long) = object : RecognitionListener {
         private fun current() = id == sessionId && recognizer != null
         override fun onReadyForSpeech(params: Bundle?) { if (current()) emit(sessionEvent("ready", id)) }
         override fun onBeginningOfSpeech() { if (current()) emit(sessionEvent("speechStart", id)) }
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) {
+            if (!current()) return
+            val now = SystemClock.uptimeMillis()
+            if (now - lastRms < 60) return // at most ~16 events per second
+            lastRms = now
+            // typical range of the recogniser's level is about -2 (silence) to 10 (loud speech) dB
+            val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+            emit(sessionEvent("rms", id).apply { putDouble("level", level.toDouble()) })
+        }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() { if (current()) emit(sessionEvent("processing", id)) }
         override fun onPartialResults(partialResults: Bundle?) {
@@ -179,9 +196,10 @@ class AlfredVoiceModule(private val reactContext: ReactApplicationContext) :
                 if (!granted(Manifest.permission.RECORD_AUDIO)) {
                     out.putString("status", "permissionRequired"); promise.resolve(out); return@post
                 }
-                if (!SpeechRecognizer.isRecognitionAvailable(reactContext)) {
-                    out.putString("status", "unavailable")
-                    out.putString("message", "This phone has no speech recognition service installed.")
+                if (!offlineSupported()) {
+                    // never fall back to the default recognizer: it may send audio to a server
+                    out.putString("status", "offlineUnavailable")
+                    out.putString("message", "Offline speech recognition is unavailable.")
                     promise.resolve(out); return@post
                 }
                 if (recognizer != null) {
@@ -190,13 +208,14 @@ class AlfredVoiceModule(private val reactContext: ReactApplicationContext) :
                 stopSpeakingInternal() // never let the recogniser hear Alfred's own voice
                 val id = sessionId.toLong()
                 this.sessionId = id
-                val r = SpeechRecognizer.createSpeechRecognizer(reactContext)
+                val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(reactContext)
                 r.setRecognitionListener(listener(id))
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                     putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, reactContext.packageName)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     if (languageTag.isNotBlank()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
                 }
                 recognizer = r
@@ -243,11 +262,18 @@ class AlfredVoiceModule(private val reactContext: ReactApplicationContext) :
                 out.putString("status", "ready")
                 out.putBoolean("languageSupported", ttsLanguageSupported)
                 if (ttsLanguageTag != null) out.putString("languageTag", ttsLanguageTag) else out.putNull("languageTag")
+                out.putBoolean("offlineVoice", currentVoiceOffline())
             }
             "unavailable" -> { out.putString("status", "unavailable"); out.putString("message", "No Text-to-Speech engine is installed.") }
             else -> { out.putString("status", "failed"); out.putString("message", "The Text-to-Speech engine did not start.") }
         }
         promise.resolve(out)
+    }
+
+    /** True when the voice Android is using does not need a network connection. Unknown voices count as not offline. */
+    private fun currentVoiceOffline(): Boolean {
+        val v = tts?.let { safe { it.voice } } ?: return false
+        return !v.isNetworkConnectionRequired
     }
 
     private fun finishInit(state: String) {
@@ -290,6 +316,18 @@ class AlfredVoiceModule(private val reactContext: ReactApplicationContext) :
                                             .build(),
                                     )
                                 }
+                                // prefer an installed (offline) voice for the current language when the default one needs a network
+                                safe {
+                                    val cur = engine.voice
+                                    if (cur != null && cur.isNetworkConnectionRequired) {
+                                        val alt = engine.voices?.firstOrNull { v ->
+                                            !v.isNetworkConnectionRequired &&
+                                                v.locale.language == Locale.getDefault().language &&
+                                                !v.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+                                        }
+                                        if (alt != null) engine.voice = alt
+                                    }
+                                }
                                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                     private fun idOf(u: String?) = u?.removePrefix("u")?.toLongOrNull()
                                     override fun onStart(utteranceId: String?) {
@@ -324,6 +362,48 @@ class AlfredVoiceModule(private val reactContext: ReactApplicationContext) :
                     }
                 }
             }
+        }
+    }
+
+    /** Installed voices that work without a network: { voices: [{ name, language, offline }], current }. */
+    override fun getVoices(promise: Promise) {
+        main.post {
+            val out = Arguments.createMap()
+            val arr = Arguments.createArray()
+            val engine = tts
+            if (engine != null) {
+                safe {
+                    engine.voices?.filter { !it.isNetworkConnectionRequired && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+                        ?.sortedBy { it.name }
+                        ?.take(60)
+                        ?.forEach { v ->
+                            arr.pushMap(Arguments.createMap().apply {
+                                putString("name", v.name)
+                                putString("language", v.locale.toLanguageTag())
+                            })
+                        }
+                }
+                val cur = safe { engine.voice }
+                if (cur != null) out.putString("current", cur.name) else out.putNull("current")
+            } else out.putNull("current")
+            out.putArray("voices", arr)
+            promise.resolve(out)
+        }
+    }
+
+    /** Selects one of the installed offline voices by name. Network voices are refused. */
+    override fun setVoice(name: String, promise: Promise) {
+        main.post {
+            val out = Arguments.createMap()
+            val engine = tts
+            val v = if (engine != null) safe { engine.voices?.firstOrNull { it.name == name } } else null
+            if (engine == null || v == null || v.isNetworkConnectionRequired) {
+                out.putString("status", "failed")
+            } else {
+                val r = safe { engine.setVoice(v) }
+                out.putString("status", if (r == TextToSpeech.SUCCESS) "ok" else "failed")
+            }
+            promise.resolve(out)
         }
     }
 

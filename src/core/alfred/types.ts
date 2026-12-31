@@ -94,6 +94,8 @@ export type AlfredSettings = {
   taskNotifications: boolean;
   /** BCP-47 tag for speech recognition, or null for the phone's default. */
   voiceLanguage: string | null;
+  /** Name of the installed offline Text-to-Speech voice to use, or null for the phone's default. */
+  voiceName: string | null;
 };
 
 export const DEFAULT_ALFRED_SETTINGS: AlfredSettings = {
@@ -105,6 +107,7 @@ export const DEFAULT_ALFRED_SETTINGS: AlfredSettings = {
   confirmPhoneControls: false,
   taskNotifications: true,
   voiceLanguage: null,
+  voiceName: null,
 };
 
 export const MIN_RATE = 0.5;
